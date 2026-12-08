@@ -21,3 +21,17 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(reduce_test PROPERTIES SKIP_RETURN_CODE 77)
   endif()
 endif()
+
+if(TARGET j2kfetch_c)
+  add_executable(c_api_test c_api_test.c)
+  target_link_libraries(c_api_test PRIVATE j2kfetch_c)
+  target_include_directories(c_api_test PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  add_test(NAME c_api_test COMMAND c_api_test ${CMAKE_CURRENT_SOURCE_DIR}/data)
+
+  if(Python3_Interpreter_FOUND AND J2KF_WITH_CURL)
+    add_test(NAME htj2k_test
+             COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/reduce_test.py
+                     $<TARGET_FILE:j2k_fetch> ${CMAKE_CURRENT_SOURCE_DIR}/data --htj2k)
+    set_tests_properties(htj2k_test PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+endif()

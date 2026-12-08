@@ -1,0 +1,90 @@
+/* j2k_fetch C interface, for language bindings.
+ *
+ * Fetch a JPEG 2000 image at a discard level, reading only the bytes it needs
+ * where it can, and transcode it to HTJ2K. The bytes come from a URL (when the
+ * library is built with libcurl), a buffer, a file, or a read callback that a
+ * binding implements with its own HTTP client.
+ *
+ * Every function that can fail returns NULL or a negative value and writes a
+ * message to `err` (if not NULL, at most `err_len` bytes, NUL-terminated).
+ */
+#ifndef J2K_FETCH_H
+#define J2K_FETCH_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32) && defined(J2KF_C_SHARED)
+#if defined(J2KF_C_BUILDING)
+#define J2KF_API __declspec(dllexport)
+#else
+#define J2KF_API __declspec(dllimport)
+#endif
+#elif defined(__GNUC__)
+#define J2KF_API __attribute__((visibility("default")))
+#else
+#define J2KF_API
+#endif
+
+#define J2KF_FORMAT_HTJ2K 0 /* HTJ2K codestream */
+#define J2KF_FORMAT_JPH 1   /* HTJ2K in a JPH file */
+#define J2KF_FORMAT_PART1 2 /* reduced Part 1 codestream, not transcoded */
+
+typedef struct j2kf_options {
+  uint32_t struct_size; /* sizeof(j2kf_options); set by j2kf_options_init */
+  uint32_t discard;
+  uint32_t format;      /* J2KF_FORMAT_* */
+  uint32_t keep_layers; /* nonzero: keep the quality layers in the HTJ2K output */
+  uint32_t threads;     /* transcoder threads; 0 = all hardware threads */
+  uint32_t force_whole_file;
+  uint64_t read_ahead;
+  uint64_t first_read;
+  uint64_t whole_file_below;
+  uint32_t min_discard_for_walk;
+  uint32_t max_walk_requests;
+} j2kf_options;
+
+/* Fills `o` with the defaults. */
+J2KF_API void j2kf_options_init(j2kf_options* o);
+
+/* A read callback: copy up to `length` bytes at `offset` into `out` and
+ * return how many were copied (fewer only at the end of the resource, 0 past
+ * it), or -1 on an error (then write a message to `err`). Set `*total_size`
+ * to the size of the resource when it is known, or leave it alone. */
+typedef int64_t (*j2kf_read_fn)(void* user, uint64_t offset, uint64_t length, uint8_t* out,
+                                uint64_t* total_size, char* err, size_t err_len);
+
+typedef struct j2kf_result j2kf_result;
+
+J2KF_API j2kf_result* j2kf_fetch_url(const char* url, const j2kf_options* o, char* err, size_t err_len);
+J2KF_API j2kf_result* j2kf_fetch_file(const char* path, const j2kf_options* o, char* err, size_t err_len);
+J2KF_API j2kf_result* j2kf_fetch_memory(const uint8_t* data, size_t size, const j2kf_options* o, char* err,
+                                        size_t err_len);
+J2KF_API j2kf_result* j2kf_fetch_callback(j2kf_read_fn read, void* user, const j2kf_options* o, char* err,
+                                          size_t err_len);
+
+/* The output file. The pointer stays valid until j2kf_result_free. */
+J2KF_API const uint8_t* j2kf_result_data(const j2kf_result* r);
+J2KF_API size_t j2kf_result_size(const j2kf_result* r);
+J2KF_API uint32_t j2kf_result_width(const j2kf_result* r);
+J2KF_API uint32_t j2kf_result_height(const j2kf_result* r);
+J2KF_API uint64_t j2kf_result_source_size(const j2kf_result* r);
+J2KF_API uint64_t j2kf_result_bytes_read(const j2kf_result* r);
+J2KF_API uint32_t j2kf_result_requests(const j2kf_result* r);
+/* "whole_file", "walk" or "walk+rest" */
+J2KF_API const char* j2kf_result_strategy(const j2kf_result* r);
+J2KF_API void j2kf_result_free(j2kf_result* r);
+
+/* Nonzero when j2kf_fetch_url is available (built with libcurl). */
+J2KF_API int j2kf_has_http(void);
+J2KF_API const char* j2kf_version(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* J2K_FETCH_H */
