@@ -27,6 +27,11 @@ class TileStream {
   void copy(uint64_t pos, uint64_t length, std::vector<uint8_t>& out);
   // Loads [pos, pos+length) of the stream with as few reads as possible.
   void prefetch(uint64_t pos, uint64_t length);
+  // When byte() needs data that is not loaded yet, load this much from there
+  // in one read (0: only the cache block).
+  void set_read_ahead(uint64_t bytes) { read_ahead_ = bytes; }
+  // True when the byte at `pos` is loaded.
+  bool loaded(uint64_t pos);
 
   struct Segment {
     uint64_t file_offset;
@@ -39,6 +44,7 @@ class TileStream {
   ByteCache& cache_;
   std::vector<Segment> segments_;
   uint64_t size_ = 0;
+  uint64_t read_ahead_ = 0;
   size_t last_ = 0;
   const Segment& find(uint64_t pos);
 };
@@ -62,8 +68,12 @@ class TileWalker {
 
   // Decodes the next packet header. Returns false after the last packet.
   bool next(Packet& out);
-  // Packets in this tile, in progression order, as (layer, resolution, component, precinct).
+  // Packets in this tile, in progression order.
   size_t num_packets() const;
+  // The resolution of packet `i` in progression order, and its layer.
+  uint8_t resolution_of(size_t i) const;
+  uint16_t layer_of(size_t i) const;
+  uint16_t component_of(size_t i) const;
   TileStream& stream();
 
  private:

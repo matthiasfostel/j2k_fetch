@@ -39,11 +39,13 @@ const char* kUsage =
     "  --keep-layers          HTJ2K: keep the quality layers (default: one layer)\n"
     "  --threads N            transcoder threads, 0 = all (default 1)\n"
     "  --whole                always fetch the whole file\n"
-    "  --read-ahead BYTES     size of each read while walking headers (default 4096)\n"
+    "  --read-ahead BYTES     smallest read while walking headers (default 4096)\n"
+    "  --max-read-ahead BYTES largest (default 262144)\n"
+    "  --fixed                no adaptive read-ahead or time-based switch\n"
     "  --first-read BYTES     size of the first read (default 16384)\n"
     "  --whole-below BYTES    fetch files up to this size whole (default 65536)\n"
     "  --min-discard-walk N   multi-layer LRCP: walk only from this level (default 1)\n"
-    "  --max-requests N       then fetch the rest at once (default 32)\n"
+    "  --max-requests N       then fetch the rest at once (default 64)\n"
     "  -H, --header H         add a request header (repeatable)\n"
     "  --json                 print the result as JSON\n";
 
@@ -93,6 +95,10 @@ int main(int argc, char** argv) {
       opt.force_whole_file = true;
     } else if (a == "--read-ahead") {
       opt.read_ahead = number();
+    } else if (a == "--max-read-ahead") {
+      opt.max_read_ahead = number();
+    } else if (a == "--fixed") {
+      opt.adaptive = false;
     } else if (a == "--first-read") {
       opt.first_read = number();
     } else if (a == "--whole-below") {
@@ -176,6 +182,8 @@ int main(int argc, char** argv) {
                 << ", \"layers\": " << r.layers << ", \"strategy\": " << json_str(r.strategy)
                 << ", \"reason\": " << json_str(r.reason) << ", \"source_size\": " << r.source_size
                 << ", \"bytes_read\": " << r.bytes_read << ", \"requests\": " << r.reads
+                << ", \"rtt_ms\": " << r.rtt_ms << ", \"bandwidth\": " << r.bandwidth
+                << ", \"read_ahead\": " << r.read_ahead << ", \"switch_reason\": " << json_str(r.switch_reason)
                 << ", \"packets_walked\": " << r.packets_walked << ", \"packets_kept\": " << r.packets_kept
                 << ", \"output_size\": " << data.size() << ", \"format\": " << json_str(format)
                 << ", \"transcode_seconds\": " << transcode_secs << ", \"seconds\": " << secs << "}\n";
@@ -186,7 +194,12 @@ int main(int argc, char** argv) {
                 << "  strategy " << r.strategy << ": " << r.reason << "\n"
                 << "  read " << r.bytes_read << " of " << r.source_size << " bytes in " << r.reads << " request(s), "
                 << secs * 1000 << " ms\n"
-                << "  packets: " << r.packets_kept << " kept of " << r.packets_walked << " walked\n"
+                << "  packets: " << r.packets_kept << " kept of " << r.packets_walked << " walked\n";
+      if (r.rtt_ms > 0)
+        std::cout << "  link: round trip " << r.rtt_ms << " ms, " << r.bandwidth / 1e6 << " MB/s; read-ahead "
+                  << r.read_ahead << " bytes\n";
+      if (!r.switch_reason.empty()) std::cout << "  switched: " << r.switch_reason << "\n";
+      std::cout
                 << "  output " << data.size() << " bytes, " << format;
       if (!part1) std::cout << " (transcoded in " << transcode_secs * 1000 << " ms)";
       std::cout << (output.empty() ? "" : " -> " + output) << "\n";

@@ -1,7 +1,9 @@
 // Checks the packet walker against the packet lengths that PLT marker
 // segments record, and the reduction's choice of strategy.
+#include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 #include "j2k_fetch/byte_cache.hpp"
 #include "j2k_fetch/codestream_layout.hpp"
@@ -77,6 +79,29 @@ static void check_against_plt(const std::string& name) {
   }
 }
 
+// A source that takes as long as a link with this round-trip time and bandwidth.
+class SlowSource : public RangeSource {
+ public:
+  SlowSource(RangeSource& inner, double rtt, double bandwidth) : inner_(inner), rtt_(rtt), bw_(bandwidth) {}
+  std::vector<uint8_t> read(uint64_t offset, uint64_t length) override {
+    auto out = inner_.read(offset, length);
+    std::this_thread::sleep_for(std::chrono::duration<double>(rtt_ + out.size() / bw_));
+    return out;
+  }
+  std::optional<uint64_t> size() const override { return inner_.size(); }
+  std::string describe() const override { return inner_.describe(); }
+
+ private:
+  RangeSource& inner_;
+  double rtt_, bw_;
+};
+
+static ReduceResult reduce_slow(const std::string& name, ReduceOptions o, double rtt, double bw) {
+  FileRangeSource file(dir + "/" + name);
+  SlowSource slow(file, rtt, bw);
+  return fetch_reduced(slow, o);
+}
+
 static ReduceResult reduce(const std::string& name, ReduceOptions o) {
   FileRangeSource file(dir + "/" + name);
   return fetch_reduced(file, o);
@@ -117,6 +142,7 @@ int main(int argc, char** argv) {
     ReduceOptions o;
     o.discard = 3;
     o.whole_file_below = 0;
+    o.adaptive = false;
     const auto r = reduce("lrcp_7layers_512.j2k", o);
     CHECK(r.strategy == "walk");
     CHECK(r.bytes_read < r.source_size / 2);
@@ -139,6 +165,7 @@ int main(int argc, char** argv) {
     o.read_ahead = 512;
     o.first_read = 512;
     o.max_walk_requests = 3;
+    o.adaptive = false;
     const auto r = reduce("lrcp_7layers_512.j2k", o);
     CHECK(r.strategy == "walk+rest");
     CHECK(r.reads <= 3 + 2 + 2);
@@ -147,9 +174,42 @@ int main(int argc, char** argv) {
     ReduceOptions o;
     o.discard = 4;
     o.whole_file_below = 0;
+    o.adaptive = false;
     const auto r = reduce("opj_rlcp_tp_r.j2k", o);
     CHECK(r.packets_walked < 3 * 3 * 6);
     CHECK(r.bytes_read < r.source_size);
+  }
+  {  // Latency-bound link (30 ms, 50 MB/s): few requests, large reads
+    ReduceOptions o;
+    o.discard = 3;
+    o.whole_file_below = 0;
+    o.first_read = 4096;
+    const auto r = reduce_slow("lrcp_7layers_512.j2k", o, 0.030, 50e6);
+    CHECK(r.reads <= 5);
+    CHECK(r.rtt_ms > 15 && r.rtt_ms < 60);
+    CHECK(r.read_ahead >= 64 * 1024);
+  }
+  {  // Bandwidth-bound link (1 ms, 300 KB/s): walk on, read little
+    ReduceOptions o;
+    o.discard = 3;
+    o.whole_file_below = 0;
+    o.first_read = 4096;
+    const auto r = reduce_slow("lrcp_7layers_512.j2k", o, 0.001, 300e3);
+    CHECK(r.strategy == "walk");
+    CHECK(r.bytes_read < r.source_size * 6 / 10);
+    CHECK(r.read_ahead == 4096);
+    CHECK(r.bandwidth > 150e3 && r.bandwidth < 600e3);
+  }
+  {  // Slow round trips and a cut-off budget of time: switches to the rest
+    ReduceOptions o;
+    o.discard = 1;
+    o.whole_file_below = 0;
+    o.first_read = 4096;
+    o.max_read_ahead = 4096;  // keep the reads small, so walking costs round trips
+    const auto r = reduce_slow("lrcp_7layers_512.j2k", o, 0.020, 20e6);
+    CHECK(r.strategy == "walk+rest");
+    CHECK(r.switch_reason.find("predicted") != std::string::npos);
+    CHECK(r.reads <= 8);
   }
   // Refused
   CHECK(reduce_throws("opj_rpcl.j2k", 1));       // RPCL

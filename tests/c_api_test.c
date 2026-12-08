@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
   j2kf_options o;
   j2kf_options_init(&o);
   CHECK(o.struct_size == sizeof o);
-  CHECK(o.read_ahead == 4096 && o.max_walk_requests == 32);
+  CHECK(o.read_ahead == 4096 && o.max_walk_requests == 64 && o.adaptive == 1);
 
   /* File, discard 2, HTJ2K */
   o.discard = 2;
