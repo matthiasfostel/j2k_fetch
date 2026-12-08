@@ -2,6 +2,9 @@
 // bytes that level needs where it can, and writes a reduced codestream.
 //
 //   j2k_fetch <url or file> -d N -o out.j2c [options]
+//
+// The output is HTJ2K (a codestream, or a JPH file for -o *.jph) unless
+// --part1 asks for the reduced Part 1 codestream.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +14,9 @@
 
 #include "j2k_fetch/file_range_source.hpp"
 #include "j2k_fetch/reduce.hpp"
+#if defined(J2KF_WITH_OPENHTJ2K)
+#include "j2k_fetch/j2k_fetch.hpp"
+#endif
 #if defined(J2KF_WITH_CURL)
 #include "j2k_fetch/http.hpp"
 #endif
@@ -23,11 +29,15 @@ const char* kUsage =
     "usage: j2k_fetch <url or file> -d N [-o out.j2c] [options]\n"
     "\n"
     "Fetches the image at discard level N (each level halves the width and\n"
-    "height) and writes it as a JPEG 2000 codestream with N fewer levels.\n"
+    "height) and writes it with N fewer decomposition levels, transcoded to\n"
+    "HTJ2K: a codestream, or a JPH file when FILE ends in .jph.\n"
     "\n"
     "options:\n"
     "  -d, --discard N        discard level (default 0)\n"
-    "  -o, --output FILE      where to write the codestream (default: none)\n"
+    "  -o, --output FILE      where to write the result (default: none)\n"
+    "  --part1                write the reduced Part 1 codestream, not HTJ2K\n"
+    "  --keep-layers          HTJ2K: keep the quality layers (default: one layer)\n"
+    "  --threads N            transcoder threads, 0 = all (default 1)\n"
     "  --whole                always fetch the whole file\n"
     "  --read-ahead BYTES     size of each read while walking headers (default 4096)\n"
     "  --first-read BYTES     size of the first read (default 16384)\n"
@@ -53,7 +63,8 @@ std::string json_str(const std::string& s) {
 int main(int argc, char** argv) {
   std::string input, output;
   ReduceOptions opt;
-  bool json = false;
+  bool json = false, part1 = false, keep_layers = false;
+  unsigned threads = 1;
   std::vector<std::string> headers;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
@@ -72,6 +83,12 @@ int main(int argc, char** argv) {
       opt.discard = static_cast<unsigned>(number());
     } else if (a == "-o" || a == "--output") {
       output = value();
+    } else if (a == "--part1") {
+      part1 = true;
+    } else if (a == "--keep-layers") {
+      keep_layers = true;
+    } else if (a == "--threads") {
+      threads = static_cast<unsigned>(number());
     } else if (a == "--whole") {
       opt.force_whole_file = true;
     } else if (a == "--read-ahead") {
@@ -117,12 +134,36 @@ int main(int argc, char** argv) {
     } else {
       source = std::make_unique<FileRangeSource>(input);
     }
+#if !defined(J2KF_WITH_OPENHTJ2K)
+    if (!part1) throw fetch_error("built without OpenHTJ2K: only --part1 output");
+#endif
     const auto start = std::chrono::steady_clock::now();
-    ReduceResult r = fetch_reduced(*source, opt);
+    std::vector<uint8_t> data;
+    ReduceResult r;
+    double transcode_secs = 0;
+    std::string format = "Part 1 codestream";
+    if (part1) {
+      r = fetch_reduced(*source, opt);
+      data = std::move(r.codestream);
+    } else {
+#if defined(J2KF_WITH_OPENHTJ2K)
+      FetchOptions fo;
+      fo.reduce = opt;
+      const bool jph = output.size() >= 4 && output.compare(output.size() - 4, 4, ".jph") == 0;
+      fo.format = jph ? OutputFormat::jph : OutputFormat::htj2k_codestream;
+      format = jph ? "HTJ2K (JPH file)" : "HTJ2K codestream";
+      fo.keep_layers = keep_layers;
+      fo.threads = threads;
+      FetchResult fr = fetch(*source, fo);
+      data = std::move(fr.data);
+      r = std::move(fr.info);
+      transcode_secs = fr.transcode_seconds;
+#endif
+    }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (!output.empty()) {
       std::FILE* f = std::fopen(output.c_str(), "wb");
-      if (!f || std::fwrite(r.codestream.data(), 1, r.codestream.size(), f) != r.codestream.size()) {
+      if (!f || std::fwrite(data.data(), 1, data.size(), f) != data.size()) {
         std::cerr << "cannot write " << output << "\n";
         return 1;
       }
@@ -136,7 +177,8 @@ int main(int argc, char** argv) {
                 << ", \"reason\": " << json_str(r.reason) << ", \"source_size\": " << r.source_size
                 << ", \"bytes_read\": " << r.bytes_read << ", \"requests\": " << r.reads
                 << ", \"packets_walked\": " << r.packets_walked << ", \"packets_kept\": " << r.packets_kept
-                << ", \"output_size\": " << r.codestream.size() << ", \"seconds\": " << secs << "}\n";
+                << ", \"output_size\": " << data.size() << ", \"format\": " << json_str(format)
+                << ", \"transcode_seconds\": " << transcode_secs << ", \"seconds\": " << secs << "}\n";
     } else {
       std::cout << input << "\n"
                 << "  discard " << r.discard << ": " << r.width << " x " << r.height << " (" << r.levels_before
@@ -145,7 +187,9 @@ int main(int argc, char** argv) {
                 << "  read " << r.bytes_read << " of " << r.source_size << " bytes in " << r.reads << " request(s), "
                 << secs * 1000 << " ms\n"
                 << "  packets: " << r.packets_kept << " kept of " << r.packets_walked << " walked\n"
-                << "  output " << r.codestream.size() << " bytes" << (output.empty() ? "" : " -> " + output) << "\n";
+                << "  output " << data.size() << " bytes, " << format;
+      if (!part1) std::cout << " (transcoded in " << transcode_secs * 1000 << " ms)";
+      std::cout << (output.empty() ? "" : " -> " + output) << "\n";
     }
   } catch (const std::exception& e) {
     std::cerr << "j2k_fetch: " << e.what() << "\n";

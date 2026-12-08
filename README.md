@@ -5,29 +5,36 @@ download only the bytes needed for a reduced resolution, and transcode the
 result to High-Throughput JPEG 2000 (HTJ2K, Part 15). Bindings for Web workers
 (first), Rust, Python, Go and Node are planned.
 
-The JPEG 2000 codec is [OpenHTJ2K](https://github.com/matthiasfostel/OpenHTJ2K);
-it will be added as a git submodule when the transcoding step lands, so that its
-updates come in by moving the submodule's commit.
+The HTJ2K transcoder is [OpenHTJ2K](https://github.com/matthiasfostel/OpenHTJ2K),
+a git submodule in `third_party/OpenHTJ2K`. To take its updates, move the
+submodule to a newer commit:
 
-Status: **step 2 of 4, partial fetch.**
+```bash
+git -C third_party/OpenHTJ2K pull origin main
+git add third_party/OpenHTJ2K && git commit -m "Update OpenHTJ2K"
+```
+
+Status: **step 3 of 4, transcoding and the library API.**
 
 | Step | What | State |
 |---|---|---|
 | 1 | `j2k_probe`: what a CDN and its files allow | done |
 | 2 | Partial fetch for a resolution (LRCP and RLCP only): `j2k_fetch` | done |
-| 3 | Transcode to HTJ2K; library API, C interface | planned |
+| 3 | Transcode to HTJ2K; library API, C interface | done |
 | 4 | Bindings: Web worker, then Rust, Python, Go, Node | planned |
 
 ## Build
 
 ```bash
+git clone --recursive https://github.com/matthiasfostel/j2k_fetch   # or: git submodule update --init
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
 Needs CMake 3.16+, a C++17 compiler and libcurl (`libcurl4-openssl-dev` on
-Debian/Ubuntu). The tests also use Python 3, and OpenJPEG's
+Debian/Ubuntu). `-DJ2KF_WITH_OPENHTJ2K=OFF` leaves out the transcoding (and
+the submodule). The tests also use Python 3, and OpenJPEG's
 `opj_decompress` (`libopenjp2-tools`, or `brew install openjpeg`) to check
 decoded pixels; that test is skipped without it. `-DJ2KF_WITH_CURL=OFF` builds only
 the core library, which has no network dependency.
@@ -71,14 +78,18 @@ reads the whole file to report on it.
 ## j2k_fetch
 
 ```bash
-build/j2k_fetch <url or file> -d 2 -o out.j2c   # discard level 2: a quarter of the width and height
+build/j2k_fetch <url or file> -d 2 -o out.j2c   # discard level 2, HTJ2K codestream
+build/j2k_fetch <url or file> -d 2 -o out.jph   # the same in a JPH file
+build/j2k_fetch <url or file> -d 2 -o out.j2k --part1   # the reduced Part 1 codestream
 build/j2k_fetch <url> -d 3 --json               # transfer stats for scripts
 ```
 
-Writes a JPEG 2000 codestream with `d` fewer decomposition levels. Its packets
-are the input's packets for the resolutions kept, unchanged, so a decoder gives
-exactly the samples it gives for the full file with "reduce d" (the tests check
-this against OpenJPEG at every level). How the bytes are fetched:
+First it builds a Part 1 codestream with `d` fewer decomposition levels. Its
+packets are the input's packets for the resolutions kept, unchanged, so a
+decoder gives exactly the samples it gives for the full file with "reduce d".
+Then OpenHTJ2K transcodes it to HTJ2K without decoding the image (one quality
+layer, or the input's with `--keep-layers`). The tests check both outputs
+against OpenJPEG's own reduce, pixel for pixel. How the bytes are fetched:
 
 - **Small files** (64 KB or less, `--whole-below`) and **discard 0**: the whole
   file, usually in the first read.
@@ -101,11 +112,49 @@ tile offsets, and subsampled components. It refuses other progression orders,
 POC, PPM/PPT, a COD/COC in a tile-part header, the HT block coder (for now),
 and, with several tiles, tile sizes that are not a multiple of 2^discard.
 
+## Library
+
+C++ (`include/j2k_fetch/j2k_fetch.hpp`, library `j2kfetch`):
+
+```cpp
+#include "j2k_fetch/http.hpp"
+#include "j2k_fetch/j2k_fetch.hpp"
+
+j2kf::HttpOptions http;
+http.allow_full_download = true;           // cope with servers that ignore Range
+j2kf::HttpRangeSource source(url, http);   // or FileRangeSource, MemoryRangeSource, your own RangeSource
+
+j2kf::FetchOptions opt;
+opt.reduce.discard = 2;
+opt.format = j2kf::OutputFormat::htj2k_codestream;  // or jph, part1_codestream
+j2kf::FetchResult r = j2kf::fetch(source, opt);     // throws j2kf::fetch_error
+// r.data: the file; r.info: width, height, strategy, bytes_read, reads, ...
+```
+
+C (`include/j2k_fetch/j2k_fetch.h`, shared library `j2kfetch_c`), for the
+bindings:
+
+```c
+j2kf_options o;
+j2kf_options_init(&o);
+o.discard = 2;
+char err[256];
+j2kf_result* r = j2kf_fetch_url(url, &o, err, sizeof err);  /* or _file, _memory, _callback */
+if (r) {
+  fwrite(j2kf_result_data(r), 1, j2kf_result_size(r), out);
+  j2kf_result_free(r);
+}
+```
+
+`j2kf_fetch_callback` takes a read function `(offset, length) -> bytes`, so a
+binding can use its own HTTP client (the browser's `fetch`, for example).
+
 ## Layout
 
 ```
 include/j2k_fetch/   public headers
-src/                 core (no network) and the libcurl transport
+src/                 core (no network), libcurl transport, C++ API, C interface
+third_party/         OpenHTJ2K (submodule)
 tools/              j2k_probe and j2k_fetch
 tests/               unit tests, a local Range/CORS test server, test files
 ```

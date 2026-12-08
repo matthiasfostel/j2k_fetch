@@ -1,0 +1,3 @@
+[submodule "third_party/OpenHTJ2K"]
+	path = third_party/OpenHTJ2K
+	url = https://github.com/matthiasfostel/OpenHTJ2K

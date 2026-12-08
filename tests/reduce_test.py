@@ -2,7 +2,10 @@
 Range server, and checks that OpenJPEG decodes the reduced codestream to the
 same pixels as the full file decoded with "-r <discard>".
 
-usage: python3 -I reduce_test.py <j2k_fetch> <data dir>
+With --htj2k the output is transcoded to HTJ2K (on fewer files, from disk
+only) and must decode to the same pixels too.
+
+usage: python3 -I reduce_test.py <j2k_fetch> <data dir> [--htj2k]
 Skipped (exit 77) when opj_decompress is not installed.
 """
 import json
@@ -24,10 +27,13 @@ FILES = [
 # Decoded to .raw: PPM holds only 1 or 3 components
 RAW = {"rgba_lrcp.j2k"}
 WALK = ["--whole-below", "0", "--read-ahead", "512", "--first-read", "512"]
+HTJ2K_FILES = ["lrcp_layers.j2k", "opj_lrcp_tiles_plt.j2k", "lrcp_allmodes.j2k", "lrcp_sop_eph.j2k",
+               "lrcp_subsampled.j2k", "lrcp_7layers_512.j2k", "rgba_lrcp.j2k"]
 
 
 def main():
     tool, data = sys.argv[1], sys.argv[2]
+    htj2k = "--htj2k" in sys.argv[3:]
     opj = shutil.which("opj_decompress")
     if not opj:
         print("reduce_test: opj_decompress not found, skipped")
@@ -37,9 +43,9 @@ def main():
     failures = 0
     checked = 0
     with tempfile.TemporaryDirectory() as tmp:
-        for name in FILES:
+        for name in (HTJ2K_FILES if htj2k else FILES):
             path = os.path.join(data, name)
-            info = subprocess.run([tool, path, "-d", "0", "--json"], capture_output=True, text=True, check=True)
+            info = subprocess.run([tool, path, "-d", "0", "--json", "--part1"], capture_output=True, text=True, check=True)
             levels = json.loads(info.stdout)["levels_before"]
             for d in range(levels + 1):
                 ext = ".raw" if name in RAW else ".ppm"
@@ -47,9 +53,11 @@ def main():
                 subprocess.run([opj, "-i", path, "-r", str(d), "-o", ref], capture_output=True, check=True)
                 with open(ref, "rb") as f:
                     want = f.read()
-                for src in (path, base + name):
-                    out = os.path.join(tmp, "out.j2c")
-                    r = subprocess.run([tool, src, "-d", str(d), "-o", out, "--json"] + WALK,
+                sources = [path] if htj2k else [path, base + name]
+                for src in sources:
+                    out = os.path.join(tmp, "out.jph" if htj2k and d % 2 else "out.j2c")
+                    fmt = [] if htj2k else ["--part1"]
+                    r = subprocess.run([tool, src, "-d", str(d), "-o", out, "--json"] + WALK + fmt,
                                        capture_output=True, text=True)
                     if r.returncode != 0:
                         if "multiple of 2^discard" in r.stderr:
@@ -66,7 +74,7 @@ def main():
                         print("FAIL %s d=%d: pixels differ" % (src, d))
                         failures += 1
     server.shutdown()
-    print("reduce_test: %d comparisons, %s" % (checked, "all match" if not failures else "%d failed" % failures))
+    print("reduce_test%s: %d comparisons, %s" % (" (HTJ2K)" if htj2k else "", checked, "all match" if not failures else "%d failed" % failures))
     return 1 if failures else 0
 
 
