@@ -181,6 +181,7 @@ std::vector<uint8_t> HttpRangeSource::read(uint64_t offset, uint64_t length) {
     return std::vector<uint8_t>(all.begin() + static_cast<std::ptrdiff_t>(offset),
                                 all.begin() + static_cast<std::ptrdiff_t>(end));
   };
+  last_seconds_ = 0;  // served from memory, or nothing to read
   if (full_) return slice(*full_);
   if (length == 0 || (size_ && offset >= *size_)) return {};
 
@@ -191,6 +192,7 @@ std::vector<uint8_t> HttpRangeSource::read(uint64_t offset, uint64_t length) {
                              : length;
   HttpResponse r = client_.request("GET", url_, {"Range: " + range, "Accept-Encoding: identity"}, limit);
   requests_.push_back({range, r.status, r.body.size(), r.seconds});
+  last_seconds_ = r.seconds;
 
   if (r.status == 206) {
     ContentRange cr;

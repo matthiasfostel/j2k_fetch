@@ -24,7 +24,9 @@ class CountingSource : public RangeSource {
     ++reads;
     const auto t0 = std::chrono::steady_clock::now();
     auto out = inner_.read(offset, length);
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    const double own = inner_.last_read_seconds();
+    if (own >= 0) t = own;
     seconds += t;
     bytes += out.size();
     samples.push_back({static_cast<double>(out.size()), t});
@@ -37,6 +39,7 @@ class CountingSource : public RangeSource {
   double seconds = 0;
   std::optional<uint64_t> size() const override { return inner_.size(); }
   std::string describe() const override { return inner_.describe(); }
+  double last_read_seconds() const override { return inner_.last_read_seconds(); }
   unsigned reads = 0;
   uint64_t bytes = 0;
 

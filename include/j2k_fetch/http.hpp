@@ -72,6 +72,7 @@ class HttpRangeSource : public RangeSource {
   const std::vector<RequestRecord>& requests() const { return requests_; }
   uint64_t bytes_received() const;
   bool fell_back_to_full_download() const { return full_.has_value(); }
+  double last_read_seconds() const override { return last_seconds_; }
 
  private:
   std::string url_;
@@ -79,6 +80,7 @@ class HttpRangeSource : public RangeSource {
   std::optional<uint64_t> size_;
   std::optional<std::vector<uint8_t>> full_;
   std::vector<RequestRecord> requests_;
+  double last_seconds_ = -1;
 };
 
 // What a server answers to the requests that partial fetching depends on.

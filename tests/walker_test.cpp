@@ -1,9 +1,7 @@
 // Checks the packet walker against the packet lengths that PLT marker
 // segments record, and the reduction's choice of strategy.
-#include <chrono>
 #include <cstdio>
 #include <string>
-#include <thread>
 
 #include "j2k_fetch/byte_cache.hpp"
 #include "j2k_fetch/codestream_layout.hpp"
@@ -79,21 +77,24 @@ static void check_against_plt(const std::string& name) {
   }
 }
 
-// A source that takes as long as a link with this round-trip time and bandwidth.
+// A source that reports the time a link with this round-trip time and
+// bandwidth would take, without waiting (so the tests do not depend on the
+// precision of sleeps on a busy machine).
 class SlowSource : public RangeSource {
  public:
   SlowSource(RangeSource& inner, double rtt, double bandwidth) : inner_(inner), rtt_(rtt), bw_(bandwidth) {}
   std::vector<uint8_t> read(uint64_t offset, uint64_t length) override {
     auto out = inner_.read(offset, length);
-    std::this_thread::sleep_for(std::chrono::duration<double>(rtt_ + out.size() / bw_));
+    last_ = rtt_ + out.size() / bw_;
     return out;
   }
   std::optional<uint64_t> size() const override { return inner_.size(); }
   std::string describe() const override { return inner_.describe(); }
+  double last_read_seconds() const override { return last_; }
 
  private:
   RangeSource& inner_;
-  double rtt_, bw_;
+  double rtt_, bw_, last_ = -1;
 };
 
 static ReduceResult reduce_slow(const std::string& name, ReduceOptions o, double rtt, double bw) {
