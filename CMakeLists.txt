@@ -18,8 +18,11 @@ endif()
 add_library(j2k_fetch_core
   src/byte_cache.cpp
   src/codestream_layout.cpp
+  src/coding_params.cpp
   src/file_range_source.cpp
-  src/memory_range_source.cpp)
+  src/memory_range_source.cpp
+  src/packet_walker.cpp
+  src/reduce.cpp)
 target_include_directories(j2k_fetch_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 
@@ -30,6 +33,14 @@ if(J2KF_WITH_CURL)
 
   add_executable(j2k_probe tools/j2k_probe.cpp)
   target_link_libraries(j2k_probe PRIVATE j2k_fetch_http)
+endif()
+
+add_executable(j2k_fetch tools/j2k_fetch.cpp)
+if(J2KF_WITH_CURL)
+  target_link_libraries(j2k_fetch PRIVATE j2k_fetch_http)
+  target_compile_definitions(j2k_fetch PRIVATE J2KF_WITH_CURL)
+else()
+  target_link_libraries(j2k_fetch PRIVATE j2k_fetch_core)
 endif()
 
 if(J2KF_BUILD_TESTS)

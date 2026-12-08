@@ -1,7 +1,8 @@
 #!/bin/sh
 # Regenerates the test files in this folder. Needs the OpenHTJ2K tools
 # (open_htj2k_enc, open_htj2k_transcode) and OpenJPEG's opj_compress on PATH,
-# and a PPM image as the first argument (the tests used a 256x256 RGB image).
+# and a PPM image as the first argument (the tests used a 256x256 RGB image);
+# optional: a 512x512 PPM and a 128x128 RGBA raw file (see the end).
 set -e
 img=${1:?usage: make_test_files.sh image.ppm}
 cd "$(dirname "$0")"
@@ -19,3 +20,22 @@ opj_compress -i "$img" -o opj_lrcp_tiles_plt.j2k -p LRCP -r 40,20 -t 128,128 -PL
 opj_compress -i "$img" -o opj_rlcp_tp_r.j2k -p RLCP -r 40,20,10 -n 6 -TP R -TLM
 # An order that is refused
 opj_compress -i "$img" -o opj_rpcl.j2k -p RPCL -r 80 -n 4
+# Coding variants for the packet walk (OpenJPEG)
+opj_compress -i "$img" -o lrcp_allmodes.j2k -p LRCP -r 40,20,10 -n 6 -M 63
+opj_compress -i "$img" -o lrcp_sop_eph.j2k -p LRCP -r 40,20,10 -n 6 -SOP -EPH
+opj_compress -i "$img" -o lrcp_precincts.j2k -p LRCP -r 40,20,10 -n 6 -c "[64,64],[32,32],[32,32]"
+opj_compress -i "$img" -o rlcp_tiles_odd.j2k -p RLCP -r 30,10 -n 4 -t 96,80
+opj_compress -i "$img" -o lrcp_subsampled.j2k -p LRCP -r 40,20 -n 4 -s 2,2
+opj_compress -i "$img" -o lrcp_tile_offset.j2k -p LRCP -r 30,10 -n 3 -t 64,64 -T 8,8 -d 9,9
+# Seven layers, 9/7, as on the asset CDN; the second image is 512x512
+# (the tests used a smooth pattern with noise)
+img512=${2:-}
+if [ -n "$img512" ]; then
+  opj_compress -i "$img512" -o lrcp_7layers_512.j2k -p LRCP -I -n 6 -r 256,128,64,32,16,12,8
+  opj_compress -i "$img512" -o lrcp_7layers_512_plt.j2k -p LRCP -I -n 6 -r 256,128,64,32,16,12,8 -PLT
+fi
+# Four components (RGBA), from 128x128x4 raw bytes as a third argument
+rgba=${3:-}
+if [ -n "$rgba" ]; then
+  opj_compress -i "$rgba" -F 128,128,4,8,u -o rgba_lrcp.j2k -p LRCP -n 6 -r 30,10,4
+fi
