@@ -1,6 +1,9 @@
 #include "j2k_fetch/reduce.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
 
 #include "j2k_fetch/byte_cache.hpp"
 #include "j2k_fetch/codestream_layout.hpp"
@@ -19,18 +22,82 @@ class CountingSource : public RangeSource {
   explicit CountingSource(RangeSource& inner) : inner_(inner) {}
   std::vector<uint8_t> read(uint64_t offset, uint64_t length) override {
     ++reads;
+    const auto t0 = std::chrono::steady_clock::now();
     auto out = inner_.read(offset, length);
+    double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    const double own = inner_.last_read_seconds();
+    if (own >= 0) t = own;
+    seconds += t;
     bytes += out.size();
+    samples.push_back({static_cast<double>(out.size()), t});
     return out;
   }
+  struct Sample {
+    double bytes, seconds;
+  };
+  std::vector<Sample> samples;
+  double seconds = 0;
   std::optional<uint64_t> size() const override { return inner_.size(); }
   std::string describe() const override { return inner_.describe(); }
+  double last_read_seconds() const override { return inner_.last_read_seconds(); }
   unsigned reads = 0;
   uint64_t bytes = 0;
 
  private:
   RangeSource& inner_;
 };
+
+// Round-trip time and bandwidth from the reads so far: a least-squares fit
+// of seconds = rtt + bytes / bandwidth.
+struct Link {
+  bool known = false;
+  double rtt = 0;        // seconds
+  double bandwidth = 0;  // bytes per second
+};
+
+Link estimate_link(const std::vector<CountingSource::Sample>& s) {
+  Link l;
+  if (s.empty()) return l;
+  double mx = 0, my = 0, min_y = s[0].seconds, max_x = 0, best_rate = 0;
+  for (const auto& p : s) {
+    mx += p.bytes;
+    my += p.seconds;
+    min_y = std::min(min_y, p.seconds);
+    max_x = std::max(max_x, p.bytes);
+    if (p.seconds > 0) best_rate = std::max(best_rate, p.bytes / p.seconds);
+  }
+  mx /= s.size();
+  my /= s.size();
+  double sxx = 0, sxy = 0;
+  for (const auto& p : s) {
+    sxx += (p.bytes - mx) * (p.bytes - mx);
+    sxy += (p.bytes - mx) * (p.seconds - my);
+  }
+  const double floor_rtt = 1e-4;
+  if (s.size() >= 2 && sxx > 0) {
+    const double b = sxy / sxx, a = my - b * mx;
+    if (b > 0) {
+      l.bandwidth = 1 / b;
+      l.rtt = std::max(floor_rtt, std::min(a, min_y));
+    } else {
+      // Time does not grow with size: the round trip dominates
+      l.rtt = std::max(floor_rtt, min_y);
+      l.bandwidth = std::max(best_rate, 1.0) * 4;
+    }
+  } else {
+    // One size only: split the time evenly between latency and transfer
+    l.rtt = std::max(floor_rtt, min_y / 2);
+    l.bandwidth = best_rate > 0 ? best_rate * 2 : 1e9;
+  }
+  l.known = true;
+  return l;
+}
+
+uint64_t pow2_clamp(double v, uint64_t lo, uint64_t hi) {
+  uint64_t p = 1;
+  while (p < v && p < hi) p <<= 1;
+  return std::min(hi, std::max(lo, p));
+}
 
 void put16(std::vector<uint8_t>& v, size_t at, uint32_t x) {
   v[at] = static_cast<uint8_t>(x >> 8);
@@ -189,23 +256,46 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
   std::vector<uint8_t> out = reduced_main_header(L, P, opt.discard, out_w, out_h);
   res.width = out_w;
   res.height = out_h;
-  const unsigned reads_before_walk = source.reads;
   for (uint32_t t = 0; t < L.num_tiles(); ++t) {
     TileWalker walker(cache, L, P, static_cast<uint16_t>(t));
     TileStream& stream = walker.stream();
-    // The last packet needed, so the walk can stop there
-    // (found by walking; for RLCP the first unneeded packet ends it).
     std::vector<uint8_t> data;
     uint16_t sop_seq = 0;
     Packet pk;
-    const bool rlcp_like = P.progression == Progression::RLCP || P.layers == 1;
-    bool budget_spent = false;
-    uint16_t last_layer = static_cast<uint16_t>(P.layers - 1);
-    while (walker.next(pk)) {
+
+    // The last packet needed: the walk stops there
+    size_t last_needed = 0;
+    bool any_needed = false;
+    for (size_t i = 0; i < walker.num_packets(); ++i) {
+      const unsigned keep_r = P.components[walker.component_of(i)].levels - opt.discard;
+      if (walker.resolution_of(i) <= keep_r) {
+        last_needed = i;
+        any_needed = true;
+      }
+    }
+
+    const unsigned reads_before = source.reads;
+    const double seconds_before = source.seconds;
+    uint64_t read_ahead = std::max<uint64_t>(opt.read_ahead, 512);
+    auto tune = [&] {
+      if (!opt.adaptive || whole) return;
+      const Link link = estimate_link(source.samples);
+      if (!link.known) return;
+      read_ahead = pow2_clamp(link.rtt * link.bandwidth, std::max<uint64_t>(opt.read_ahead, 512),
+                              std::max(opt.max_read_ahead, opt.read_ahead));
+      res.rtt_ms = link.rtt * 1000;
+      res.bandwidth = link.bandwidth;
+    };
+    tune();
+    if (!whole) stream.set_read_ahead(read_ahead);
+    res.read_ahead = whole ? 0 : read_ahead;
+    bool rest_fetched = whole;
+    unsigned tuned_at = source.reads;
+
+    for (size_t i = 0; any_needed && i <= last_needed && walker.next(pk); ++i) {
       ++res.packets_walked;
       const unsigned keep_r = P.components[pk.component].levels - opt.discard;
-      const bool needed = pk.resolution <= keep_r;
-      if (needed) {
+      if (pk.resolution <= keep_r) {
         if (pk.body_length) stream.prefetch(pk.offset + pk.header_length, pk.body_length);
         const size_t at = data.size();
         stream.copy(pk.offset, pk.length(), data);
@@ -216,25 +306,41 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
         }
         ++sop_seq;
         ++res.packets_kept;
-      } else if (rlcp_like) {
-        // Resolutions only increase from here on
-        bool all_higher = true;
-        for (const auto& c : P.components)
-          if (pk.resolution <= c.levels - opt.discard) all_higher = false;
-        if (all_higher) break;
-      } else if (pk.layer == last_layer) {
-        // LRCP: the rest of the last layer is higher resolutions
-        bool all_higher = true;
-        for (const auto& c : P.components)
-          if (pk.resolution <= c.levels - opt.discard) all_higher = false;
-        if (all_higher) break;
       }
-      if (!whole && !budget_spent && source.reads - reads_before_walk >= opt.max_walk_requests) {
-        // Too many round trips: take the rest of this tile's data at once
-        budget_spent = true;
+      if (rest_fetched || i == last_needed) continue;
+      const uint64_t next = pk.offset + pk.length();
+      if (next >= stream.size() || stream.loaded(next)) continue;
+
+      // The next packet needs a request. Retune the read-ahead, and decide
+      // whether to walk on or take the rest of the tile in one read.
+      if (source.reads != tuned_at) {
+        tune();
+        stream.set_read_ahead(read_ahead);
+        res.read_ahead = read_ahead;
+        tuned_at = source.reads;
+      }
+      const unsigned walk_reads = source.reads - reads_before;
+      std::string why;
+      if (walk_reads >= opt.max_walk_requests) {
+        why = "the walk reached " + std::to_string(opt.max_walk_requests) + " requests";
+      } else if (opt.adaptive && walk_reads >= 3) {
+        const Link link = estimate_link(source.samples);
+        const double progress = double(i + 1) / double(last_needed + 1);
+        const double spent = source.seconds - seconds_before;
+        const double walk_left = spent / progress * (1 - progress);
+        const double rest_left = link.rtt + double(stream.size() - next) / link.bandwidth;
+        if (rest_left < walk_left) {
+          char buf[160];
+          std::snprintf(buf, sizeof buf, "the rest (%.0f ms predicted) beat walking on (%.0f ms predicted)",
+                        rest_left * 1000, walk_left * 1000);
+          why = buf;
+        }
+      }
+      if (!why.empty()) {
+        rest_fetched = true;
         res.strategy = "walk+rest";
-        const uint64_t next = pk.offset + pk.length();
-        if (next < stream.size()) stream.prefetch(next, stream.size() - next);
+        res.switch_reason = why;
+        stream.prefetch(next, stream.size() - next);
       }
     }
     append16(out, 0xFF90);
@@ -251,6 +357,7 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
   res.codestream = std::move(out);
   res.bytes_read = source.bytes;
   res.reads = source.reads;
+  res.seconds_reading = source.seconds;
   return res;
 }
 

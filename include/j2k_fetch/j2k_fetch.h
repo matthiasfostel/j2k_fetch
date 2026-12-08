@@ -46,6 +46,8 @@ typedef struct j2kf_options {
   uint64_t whole_file_below;
   uint32_t min_discard_for_walk;
   uint32_t max_walk_requests;
+  uint64_t max_read_ahead;
+  uint32_t adaptive; /* nonzero: size reads and switch strategy from measured timings */
 } j2kf_options;
 
 /* Fills `o` with the defaults. */

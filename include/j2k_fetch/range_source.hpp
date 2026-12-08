@@ -28,6 +28,11 @@ class RangeSource {
 
   // A short description for messages, such as the path or URL.
   virtual std::string describe() const = 0;
+
+  // How long the last read took, in seconds, when the source measures it
+  // itself (an HTTP transfer, or a simulated link); negative when it does not,
+  // and the caller then times the call.
+  virtual double last_read_seconds() const { return -1; }
 };
 
 }  // namespace j2kf

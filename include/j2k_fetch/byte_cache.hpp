@@ -26,6 +26,9 @@ class ByteCache {
   // source, so later get() calls in that span cost no request.
   void prefetch(uint64_t offset, uint64_t length);
 
+  // True when the byte at `offset` is already loaded (or known to be past the end).
+  bool has(uint64_t offset) const;
+
   std::optional<uint64_t> size() const { return source_.size(); }
   uint64_t block_size() const { return block_size_; }
   RangeSource& source() { return source_; }

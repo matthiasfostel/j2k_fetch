@@ -18,19 +18,26 @@ namespace j2kf {
 struct ReduceOptions {
   unsigned discard = 0;
 
-  // Size of each read while walking packet headers (the read-ahead).
+  // Size of each read while walking packet headers (the read-ahead). With
+  // `adaptive` this is the smallest; it grows to what the link carries in one
+  // round trip, up to max_read_ahead.
   uint64_t read_ahead = 4096;
+  uint64_t max_read_ahead = 256 * 1024;
   // The first read, which usually takes the whole main header and, for a
   // small file, the whole file.
   uint64_t first_read = 16384;
   // Fetch the whole file at once when it is no larger than this...
   uint64_t whole_file_below = 64 * 1024;
   // ...or when an LRCP file with several layers is asked for a discard level
-  // below this (little to save, many round trips).
+  // below this.
   unsigned min_discard_for_walk = 1;
-  // When the walk has made this many requests, fetch the rest of the tile data
-  // in one request instead.
-  unsigned max_walk_requests = 32;
+  // Measure the round-trip time and bandwidth of the reads, size the
+  // read-ahead from them, and fetch the rest of a tile at once as soon as
+  // that is predicted to be quicker than walking on.
+  bool adaptive = true;
+  // A hard limit: after this many requests in a tile's walk, fetch the rest of
+  // the tile at once.
+  unsigned max_walk_requests = 64;
   // Always fetch the whole file (for testing and comparison).
   bool force_whole_file = false;
 };
@@ -52,6 +59,11 @@ struct ReduceResult {
   unsigned reads = 0;          // requests to the source
   uint64_t packets_walked = 0; // packet headers decoded
   uint64_t packets_kept = 0;
+  double seconds_reading = 0;  // time spent in the source's reads
+  double rtt_ms = 0;           // estimated round-trip time (adaptive)
+  double bandwidth = 0;        // estimated bytes per second (adaptive)
+  uint64_t read_ahead = 0;     // the last read-ahead used
+  std::string switch_reason;   // why the walk fetched the rest, if it did
 };
 
 // Throws fetch_error when the source cannot be read, is not JPEG 2000, or

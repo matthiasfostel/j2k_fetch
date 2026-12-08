@@ -1,6 +1,7 @@
 #define J2KF_C_BUILDING
 #include "j2k_fetch/j2k_fetch.h"
 
+#include <cstddef>
 #include <cstring>
 #include <exception>
 #include <memory>
@@ -37,6 +38,10 @@ j2kf::FetchOptions to_cpp(const j2kf_options* o) {
   f.reduce.whole_file_below = o->whole_file_below;
   f.reduce.min_discard_for_walk = o->min_discard_for_walk;
   f.reduce.max_walk_requests = o->max_walk_requests;
+  if (o->struct_size >= offsetof(j2kf_options, adaptive) + sizeof o->adaptive) {
+    f.reduce.max_read_ahead = o->max_read_ahead;
+    f.reduce.adaptive = o->adaptive != 0;
+  }
   f.format = o->format == J2KF_FORMAT_JPH     ? j2kf::OutputFormat::jph
              : o->format == J2KF_FORMAT_PART1 ? j2kf::OutputFormat::part1_codestream
                                               : j2kf::OutputFormat::htj2k_codestream;
@@ -102,6 +107,8 @@ void j2kf_options_init(j2kf_options* o) {
   o->whole_file_below = d.whole_file_below;
   o->min_discard_for_walk = d.min_discard_for_walk;
   o->max_walk_requests = d.max_walk_requests;
+  o->max_read_ahead = d.max_read_ahead;
+  o->adaptive = d.adaptive ? 1 : 0;
 }
 
 j2kf_result* j2kf_fetch_url(const char* url, const j2kf_options* o, char* err, size_t err_len) {

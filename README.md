@@ -98,13 +98,22 @@ against OpenJPEG's own reduce, pixel for pixel. How the bytes are fetched:
   last packet needed.
 - **LRCP with several layers:** the packets needed are spread through every
   layer. Without PLT a packet's length is only in its header, so the walk
-  decodes each header, keeps the packets needed and skips the others, reading
-  4 KB at a time (`--read-ahead`). After 32 requests (`--max-requests`) it
-  fetches the rest of the tile at once, which bounds the round trips.
-  `--min-discard-walk N` fetches such files whole below discard level N.
+  decodes each header, keeps the packets needed and skips the others.
 
-On a 2048x2048, seven-layer LRCP file of 1.5 MB, like the large textures on
-the asset CDN, discard 2 reads about 160 KB in about 24 requests.
+The walk adapts to the link. It times every read, fits a round-trip time and
+a bandwidth to them, and reads ahead about what the link carries in one round
+trip (4 KB to 256 KB, `--read-ahead`, `--max-read-ahead`). Before each request
+it predicts how long walking on will take from how long the walk has taken so
+far, and fetches the rest of the tile in one read as soon as that is predicted
+to be quicker. `--max-requests` (default 64) is a hard limit, `--fixed` turns
+the adaptation off, and `--min-discard-walk N` fetches multi-layer LRCP files
+whole below discard level N.
+
+Measured on the asset CDN (2048x2048, seven-layer LRCP, 1.5 MB; warm cache,
+25 ms round trips, 1 MB/s), the whole file takes 1.6 s. In a simulation of that
+link the adaptive walk takes 0.75 s at discard 2 and 0.7 s at discard 4; with
+200 ms round trips, as on a cold cache, it switches to the rest after a few
+requests (2.7 s, where the fixed 4 KB walk took 7 s on the real CDN).
 
 The walk handles the Part 1 block coder with every code-block style (BYPASS,
 TERMALL, RESET, ...), SOP/EPH, user precincts, tiles and tile-parts, image and

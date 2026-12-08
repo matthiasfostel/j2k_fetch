@@ -17,6 +17,11 @@ const std::vector<uint8_t>* ByteCache::block(uint64_t index) {
   return &it->second;
 }
 
+bool ByteCache::has(uint64_t offset) const {
+  if (source_.size() && offset >= *source_.size()) return true;
+  return blocks_.count(offset / block_size_) != 0;
+}
+
 void ByteCache::prefetch(uint64_t offset, uint64_t length) {
   if (length == 0) return;
   uint64_t first = offset / block_size_;

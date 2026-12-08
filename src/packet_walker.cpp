@@ -175,7 +175,15 @@ const TileStream::Segment& TileStream::find(uint64_t pos) {
 
 uint8_t TileStream::byte(uint64_t pos) {
   const auto& s = find(pos);
-  return cache_.u8(s.file_offset + (pos - s.stream_offset));
+  const uint64_t file_pos = s.file_offset + (pos - s.stream_offset);
+  if (read_ahead_ && !cache_.has(file_pos)) prefetch(pos, std::min(read_ahead_, size_ - pos));
+  return cache_.u8(file_pos);
+}
+
+bool TileStream::loaded(uint64_t pos) {
+  if (pos >= size_) return true;
+  const auto& s = find(pos);
+  return cache_.has(s.file_offset + (pos - s.stream_offset));
 }
 
 void TileStream::copy(uint64_t pos, uint64_t length, std::vector<uint8_t>& out) {
@@ -433,6 +441,9 @@ TileWalker::TileWalker(ByteCache& cache, const CodestreamLayout& layout, const C
 TileWalker::~TileWalker() = default;
 bool TileWalker::next(Packet& out) { return impl_->next(out); }
 size_t TileWalker::num_packets() const { return impl_->order.size(); }
+uint8_t TileWalker::resolution_of(size_t i) const { return std::get<1>(impl_->order.at(i)); }
+uint16_t TileWalker::layer_of(size_t i) const { return std::get<0>(impl_->order.at(i)); }
+uint16_t TileWalker::component_of(size_t i) const { return std::get<2>(impl_->order.at(i)); }
 TileStream& TileWalker::stream() { return impl_->stream; }
 
 }  // namespace j2kf
