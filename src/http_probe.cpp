@@ -80,9 +80,18 @@ ServerReport probe_server(const std::string& url, const std::string& origin, con
     } else if (r.status >= 400) {
       rep.notes.push_back("HTTP " + std::to_string(r.status) + " for a ranged GET");
     }
-    if (!rep.content_encoding.empty() && lower(rep.content_encoding) != "identity")
-      rep.notes.push_back("the body is sent with Content-Encoding \"" + rep.content_encoding +
-                          "\" although identity was asked for: byte offsets would not match the file");
+    if (!rep.content_encoding.empty()) {
+      const std::string enc = lower(rep.content_encoding);
+      bool compressed = false;
+      for (const char* c : {"gzip", "x-gzip", "deflate", "br", "zstd", "compress", "x-compress"})
+        if (list_has(enc, c) && enc != "*") compressed = true;
+      if (compressed)
+        rep.notes.push_back("the body is sent with Content-Encoding \"" + rep.content_encoding +
+                            "\" although identity was asked for: byte offsets would not match the file");
+      else if (enc != "identity")
+        rep.notes.push_back("Content-Encoding \"" + rep.content_encoding +
+                            "\" is not a compression; it is ignored (a server misconfiguration)");
+    }
     if (!origin.empty()) {
       rep.cors_get_ok = origin_allowed(rep.allow_origin, origin);
       rep.cors_exposes_content_range = list_has(rep.expose_headers, "content-range");

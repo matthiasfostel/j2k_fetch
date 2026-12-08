@@ -256,6 +256,13 @@ CodestreamLayout read_layout(ByteCache& c, const LayoutOptions& options) {
       out.tile_parts_complete = true;
       break;
     }
+    if (cs_end && pos + 2 == *cs_end) {
+      // The two bytes left are EOC when the codestream is well formed; not
+      // reading them saves a request at the far end of the file.
+      out.reached_eoc = true;
+      out.tile_parts_complete = true;
+      break;
+    }
     uint16_t marker;
     try {
       marker = c.u16(pos);
