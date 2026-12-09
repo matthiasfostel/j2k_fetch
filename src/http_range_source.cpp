@@ -67,8 +67,8 @@ size_t on_body(char* data, size_t size, size_t n, void* user) {
 // which is wrong when the library travels to another distribution (a Python
 // wheel built on AlmaLinux, run on Ubuntu). Use J2KF_CA_BUNDLE, CURL_CA_BUNDLE
 // or SSL_CERT_FILE when set; otherwise libcurl's own default if that file
-// exists; otherwise the first of the usual system bundles. Empty: leave it to
-// libcurl.
+// exists (libcurl 7.70 and later report it); otherwise the first of the usual
+// system bundles. Empty: leave it to libcurl.
 const std::string& ca_bundle() {
   static const std::string path = [] {
     for (const char* var : {"J2KF_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE"}) {
@@ -76,8 +76,12 @@ const std::string& ca_bundle() {
       if (v && *v) return std::string(v);
     }
     auto exists = [](const char* f) { return f && *f && std::ifstream(f).good(); };
+#if LIBCURL_VERSION_NUM >= 0x074600  // 7.70: the built-in paths are reported
     const curl_version_info_data* info = curl_version_info(CURLVERSION_NOW);
-    if (info && (exists(info->cainfo) || (info->capath && *info->capath))) return std::string();
+    if (info && info->age >= CURLVERSION_NINTH && (exists(info->cainfo) || (info->capath && *info->capath))) {
+      return std::string();
+    }
+#endif
     for (const char* f : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
                           "/etc/ssl/ca-bundle.pem", "/etc/pki/tls/cacert.pem", "/etc/ssl/cert.pem"}) {
       if (exists(f)) return std::string(f);
