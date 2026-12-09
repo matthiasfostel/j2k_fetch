@@ -1,0 +1,46 @@
+# Python wheels: one py3-none-<platform> wheel per platform, with the C
+# library (and, on Linux, libcurl via auditwheel) inside, plus an sdist.
+# The wheels and the sdist are uploaded as workflow artifacts.
+name: Python wheels
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths: [pyproject.toml, CMakeLists.txt, "src/**", "include/**", "bindings/python/**", ".github/workflows/wheels.yml"]
+  workflow_dispatch:
+
+jobs:
+  wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, name: linux-aarch64 }
+          - { os: macos-latest, name: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: pypa/cibuildwheel@v4.3.5
+        env:
+          CIBW_BEFORE_ALL_LINUX: dnf install -y libcurl-devel
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.name }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: pipx run build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz

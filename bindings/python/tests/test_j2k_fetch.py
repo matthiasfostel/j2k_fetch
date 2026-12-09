@@ -3,6 +3,10 @@ files, memory, a custom reader and HTTP (tests/range_server.py), and checks
 threads, asyncio and errors.
 
     J2K_FETCH_TOOL=build/j2k_fetch python3 -m unittest discover bindings/python/tests
+
+Without the native tool (testing an installed wheel), the sources are
+compared with each other instead. An installed j2k_fetch package is used
+when there is one, else the one in this repository.
 """
 import asyncio
 import os
@@ -14,14 +18,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "bindings" / "python"))
 sys.path.insert(0, str(ROOT / "tests"))
-
-import j2k_fetch  # noqa: E402
+try:
+    import j2k_fetch
+except ImportError:
+    sys.path.insert(0, str(ROOT / "bindings" / "python"))
+    import j2k_fetch
 import range_server  # noqa: E402
 
 DATA = ROOT / "tests" / "data"
 TOOL = os.environ.get("J2K_FETCH_TOOL", str(ROOT / "build" / "j2k_fetch"))
+HAVE_TOOL = bool(TOOL) and os.path.exists(TOOL)
 CASES = [
     ("lrcp_7layers_512.j2k", 2, "htj2k"), ("lrcp_7layers_512.j2k", 4, "part1"), ("lrcp_7layers_512.j2k", 1, "jph"),
     ("rgba_lrcp.j2k", 3, "htj2k"), ("opj_lrcp_tiles_plt.j2k", 2, "htj2k"), ("lrcp_sop_eph.j2k", 3, "part1"),
@@ -31,6 +38,8 @@ FIXED = dict(whole_file_below=0, adaptive=False)
 
 
 def native(name, discard, fmt):
+    if not HAVE_TOOL:  # no native tool: the in-memory result is the reference
+        return j2k_fetch.fetch_memory((DATA / name).read_bytes(), discard, fmt, **FIXED).data
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "out.jph" if fmt == "jph" else "out.j2c")
         cmd = [TOOL, str(DATA / name), "-d", str(discard), "-o", out, "--whole-below", "0", "--fixed"]

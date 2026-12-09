@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(J2KF_WITH_CURL "Build the libcurl HTTP transport and the j2k_probe tool" ON)
 option(J2KF_WITH_OPENHTJ2K "Build the HTJ2K transcoding (needs the OpenHTJ2K submodule)" ON)
 option(J2KF_BUILD_TESTS "Build the tests" ON)
+option(J2KF_PYTHON_WHEEL "Install the C library for the Python wheel (set by pyproject.toml)" OFF)
 option(J2KF_BUILD_NODE "Build the Node.js addon (needs the Node headers)" OFF)
 option(J2KF_WASM_SIMD "Emscripten: build with 128-bit WebAssembly SIMD" ON)
 
@@ -79,8 +80,15 @@ if(J2KF_WITH_OPENHTJ2K)
   target_link_libraries(j2kfetch_c PRIVATE j2kfetch)
   target_compile_definitions(j2kfetch_c PRIVATE J2KF_C_SHARED)
   target_compile_options(j2kfetch_c PRIVATE ${J2KF_WARNINGS})
-  set_target_properties(j2kfetch_c PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
-                                              VERSION ${PROJECT_VERSION} SOVERSION 0)
+  set_target_properties(j2kfetch_c PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+  if(J2KF_PYTHON_WHEEL)
+    # The Python wheel (pyproject.toml): the library goes next to the package's
+    # __init__.py, unversioned, since wheels cannot hold symlinks
+    install(TARGETS j2kfetch_c LIBRARY DESTINATION j2k_fetch COMPONENT python
+                               RUNTIME DESTINATION j2k_fetch COMPONENT python)
+  else()
+    set_target_properties(j2kfetch_c PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION 0)
+  endif()
   if(J2KF_WITH_CURL)
     target_link_libraries(j2kfetch_c PRIVATE j2k_fetch_http)
     target_compile_definitions(j2kfetch_c PRIVATE J2KF_WITH_CURL)
