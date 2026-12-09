@@ -79,6 +79,12 @@ J2KF_API uint64_t j2kf_result_bytes_read(const j2kf_result* r);
 J2KF_API uint32_t j2kf_result_requests(const j2kf_result* r);
 /* "whole_file", "walk" or "walk+rest" */
 J2KF_API const char* j2kf_result_strategy(const j2kf_result* r);
+/* The link the walk measured (0 when not measured), the last read-ahead, and
+ * why the walk fetched the rest of a tile, if it did ("" otherwise). */
+J2KF_API double j2kf_result_rtt_ms(const j2kf_result* r);
+J2KF_API double j2kf_result_bandwidth(const j2kf_result* r);
+J2KF_API uint64_t j2kf_result_read_ahead(const j2kf_result* r);
+J2KF_API const char* j2kf_result_switch_reason(const j2kf_result* r);
 J2KF_API void j2kf_result_free(j2kf_result* r);
 
 /* Nonzero when j2kf_fetch_url is available (built with libcurl). */

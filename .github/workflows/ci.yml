@@ -27,3 +27,27 @@ jobs:
         run: cmake --build build -j
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: mymindstorm/setup-emsdk@v14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install libcurl and OpenJPEG
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev libopenjp2-tools
+      - name: Build native (for comparison)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DJ2KF_BUILD_TESTS=OFF && cmake --build build -j --target j2k_fetch
+      - name: Build WebAssembly
+        run: emcmake cmake -B build-wasm -DCMAKE_BUILD_TYPE=Release -DJ2KF_WITH_CURL=OFF && cmake --build build-wasm -j
+      - name: Node test
+        run: node web/test/node_test.mjs build-wasm/web tests/data build/j2k_fetch
+      - name: Browser test
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node web/test/browser_test.mjs build-wasm/web tests/data build/j2k_fetch

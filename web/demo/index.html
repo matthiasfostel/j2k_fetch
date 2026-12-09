@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>j2k-fetch demo</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+  label { display: block; margin: .6rem 0 .2rem; font-weight: 600; }
+  input[type=url] { width: 100%; padding: .4rem; font: inherit; }
+  select, input[type=number] { padding: .3rem; font: inherit; }
+  button { margin-top: 1rem; padding: .45rem 1.1rem; font: inherit; cursor: pointer; }
+  table { border-collapse: collapse; margin-top: 1rem; }
+  td { padding: .2rem .8rem .2rem 0; vertical-align: top; }
+  td:first-child { color: #59636e; }
+  .error { color: #b42318; white-space: pre-wrap; margin-top: 1rem; }
+  p.note { color: #59636e; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>j2k-fetch</h1>
+<p class="note">Fetches a JPEG 2000 file at a discard level in a Web worker, reading only the bytes that
+level needs, and transcodes it to HTJ2K. The server must answer Range requests and, from another
+origin, allow this page with CORS and expose <code>Content-Range</code>.</p>
+
+<label for="url">URL</label>
+<input id="url" type="url" placeholder="https://example.com/image.j2k">
+<label for="discard">Discard level</label>
+<input id="discard" type="number" min="0" max="32" value="2">
+<label for="format">Output</label>
+<select id="format">
+  <option value="htj2k">HTJ2K codestream (.j2c)</option>
+  <option value="jph">JPH file (.jph)</option>
+  <option value="part1">Part 1 codestream (.j2k)</option>
+</select>
+<div><button id="go">Fetch</button></div>
+<div id="error" class="error"></div>
+<table id="out"></table>
+
+<script type="module">
+  import { J2kFetcher } from './client.mjs';
+  const fetcher = new J2kFetcher({ workers: 2 });
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  if (params.get('url')) $('url').value = params.get('url');
+
+  $('go').onclick = async () => {
+    $('error').textContent = '';
+    $('out').innerHTML = '';
+    $('go').disabled = true;
+    const t0 = performance.now();
+    try {
+      const format = $('format').value;
+      const r = await fetcher.fetch($('url').value, { discard: Number($('discard').value), format });
+      const ms = performance.now() - t0;
+      const ext = { htj2k: 'j2c', jph: 'jph', part1: 'j2k' }[format];
+      const link = URL.createObjectURL(new Blob([r.data], { type: 'application/octet-stream' }));
+      const rows = [
+        ['Image', `${r.width} × ${r.height}`],
+        ['Strategy', r.strategy + (r.switchReason ? ` (${r.switchReason})` : '')],
+        ['Read', `${r.bytesRead.toLocaleString()} of ${r.sourceSize.toLocaleString()} bytes in ${r.requests} requests`],
+        ['Link', r.rttMs ? `${r.rttMs.toFixed(1)} ms round trip, ${(r.bandwidth / 1e6).toFixed(2)} MB/s` : 'not measured'],
+        ['Time', `${ms.toFixed(0)} ms`],
+        ['Output', `<a download="image.${ext}" href="${link}">${r.data.length.toLocaleString()} bytes</a>`],
+      ];
+      $('out').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+    } catch (e) {
+      $('error').textContent = e.message;
+    } finally {
+      $('go').disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

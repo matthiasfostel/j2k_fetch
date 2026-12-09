@@ -8,6 +8,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(J2KF_WITH_CURL "Build the libcurl HTTP transport and the j2k_probe tool" ON)
 option(J2KF_WITH_OPENHTJ2K "Build the HTJ2K transcoding (needs the OpenHTJ2K submodule)" ON)
 option(J2KF_BUILD_TESTS "Build the tests" ON)
+option(J2KF_WASM_SIMD "Emscripten: build with 128-bit WebAssembly SIMD" ON)
+
+if(EMSCRIPTEN)
+  # Errors are C++ exceptions: use WebAssembly's own exception handling
+  add_compile_options(-fwasm-exceptions)
+  add_link_options(-fwasm-exceptions)
+endif()
 
 set(J2KF_WARNINGS $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall -Wextra -Wpedantic>)
 
@@ -37,6 +44,10 @@ if(J2KF_WITH_CURL)
   target_compile_options(j2k_probe PRIVATE ${J2KF_WARNINGS})
 endif()
 
+if(EMSCRIPTEN AND J2KF_WASM_SIMD)
+  add_compile_options(-msimd128)
+endif()
+
 # OpenHTJ2K: the library only, static
 if(J2KF_WITH_OPENHTJ2K)
   if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/OpenHTJ2K/CMakeLists.txt)
@@ -59,6 +70,7 @@ if(J2KF_WITH_OPENHTJ2K)
   set_target_properties(j2kfetch PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
   # The C interface, as a shared library for the bindings
+  if(NOT EMSCRIPTEN)
   add_library(j2kfetch_c SHARED src/c_api.cpp)
   target_link_libraries(j2kfetch_c PRIVATE j2kfetch)
   target_compile_definitions(j2kfetch_c PRIVATE J2KF_C_SHARED)
@@ -69,8 +81,32 @@ if(J2KF_WITH_OPENHTJ2K)
     target_link_libraries(j2kfetch_c PRIVATE j2k_fetch_http)
     target_compile_definitions(j2kfetch_c PRIVATE J2KF_WITH_CURL)
   endif()
+  endif()
 endif()
 
+# WebAssembly module for the browser (Web workers) and Node.js
+if(EMSCRIPTEN AND J2KF_WITH_OPENHTJ2K)
+  add_executable(j2k_fetch_wasm src/wasm_bindings.cpp src/c_api.cpp)
+  target_link_libraries(j2k_fetch_wasm PRIVATE j2kfetch)
+  target_compile_options(j2k_fetch_wasm PRIVATE ${J2KF_WARNINGS})
+  set(J2KF_WASM_EXPORTS "_malloc,_free,_j2kf_wasm_fetch,_j2kf_wasm_result_numbers,_j2kf_result_data,\
+_j2kf_result_size,_j2kf_result_strategy,_j2kf_result_switch_reason,_j2kf_result_free,_j2kf_version")
+  target_link_options(j2k_fetch_wasm PRIVATE
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createJ2kFetchModule
+    -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2GB -sFILESYSTEM=0
+    "-sEXPORTED_FUNCTIONS=[${J2KF_WASM_EXPORTS}]"
+    "-sEXPORTED_RUNTIME_METHODS=[HEAPU8,HEAPF64,UTF8ToString]")
+  set_target_properties(j2k_fetch_wasm PROPERTIES SUFFIX ".mjs"
+                        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/web)
+  # The JavaScript API next to the module, so build/web is the package
+  foreach(f j2k-fetch.mjs worker.mjs client.mjs index.d.ts)
+    configure_file(web/src/${f} ${CMAKE_BINARY_DIR}/web/${f} COPYONLY)
+  endforeach()
+  configure_file(web/package.json ${CMAKE_BINARY_DIR}/web/package.json COPYONLY)
+  configure_file(web/demo/index.html ${CMAKE_BINARY_DIR}/web/demo.html COPYONLY)
+endif()
+
+if(NOT EMSCRIPTEN)
 add_executable(j2k_fetch tools/j2k_fetch.cpp)
 target_compile_options(j2k_fetch PRIVATE ${J2KF_WARNINGS})
 target_link_libraries(j2k_fetch PRIVATE j2k_fetch_core)
@@ -82,8 +118,9 @@ if(J2KF_WITH_OPENHTJ2K)
   target_link_libraries(j2k_fetch PRIVATE j2kfetch)
   target_compile_definitions(j2k_fetch PRIVATE J2KF_WITH_OPENHTJ2K)
 endif()
+endif()
 
-if(J2KF_BUILD_TESTS)
+if(J2KF_BUILD_TESTS AND NOT EMSCRIPTEN)
   enable_testing()
   add_subdirectory(tests)
 endif()

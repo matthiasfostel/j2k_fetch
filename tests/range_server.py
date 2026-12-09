@@ -7,8 +7,10 @@ segment picks the mode:
   /range/<file>    Range, no CORS headers
   /norange/<file>  ignores Range and always sends the whole file (200)
   /cors-noexpose/<file>  Range and CORS, but Content-Range is not exposed
+  /static/<file>   with a static folder (third argument): plain files, for
+                   test pages and the WebAssembly package
 
-Run on its own: python3 range_server.py <folder> [port]
+Run on its own: python3 range_server.py <folder> [port] [static folder]
 """
 import os
 import re
@@ -17,9 +19,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODES = {"full", "range", "norange", "cors-noexpose"}
+TYPES = {".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm",
+         ".html": "text/html; charset=utf-8", ".json": "application/json"}
 
 
-def make_handler(root):
+def make_handler(root, static_root=None):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -65,6 +69,15 @@ def make_handler(root):
             self.do_GET(head_only=True)
 
         def do_GET(self, head_only=False):
+            if static_root and self.path.startswith("/static/"):
+                name = os.path.basename(self.path.split("?", 1)[0])
+                path = os.path.join(static_root, name)
+                if not os.path.isfile(path):
+                    return self._send(404, [], b"not found")
+                with open(path, "rb") as f:
+                    body = f.read()
+                ctype = TYPES.get(os.path.splitext(name)[1], "application/octet-stream")
+                return self._send(200, [("Content-Type", ctype), ("Cache-Control", "no-store")], body, head_only)
             mode, path = self._resolve()
             if path is None:
                 return self._send(404, [], b"not found")
@@ -141,14 +154,15 @@ class QuietServer(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def start(root, port=0):
-    server = QuietServer(("127.0.0.1", port), make_handler(root))
+def start(root, port=0, static_root=None):
+    server = QuietServer(("127.0.0.1", port), make_handler(root, static_root))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
 
 if __name__ == "__main__":
-    srv = start(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8000)
+    srv = start(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 8000,
+                sys.argv[3] if len(sys.argv) > 3 else None)
     print("serving %s on http://127.0.0.1:%d/{full,range,norange,cors-noexpose}/<file>"
-          % (sys.argv[1], srv.server_address[1]))
+          % (sys.argv[1], srv.server_address[1]), flush=True)
     threading.Event().wait()
