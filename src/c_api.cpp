@@ -5,6 +5,7 @@
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include "j2k_fetch/file_range_source.hpp"
@@ -47,6 +48,11 @@ j2kf::FetchOptions to_cpp(const j2kf_options* o) {
                                               : j2kf::OutputFormat::htj2k_codestream;
   f.keep_layers = o->keep_layers != 0;
   f.threads = o->threads;
+  if (o->struct_size >= offsetof(j2kf_options, progression) + sizeof o->progression) {
+    if (o->progression < J2KF_PROGRESSION_INPUT || o->progression > J2KF_PROGRESSION_RLCP)
+      throw std::invalid_argument("progression must be J2KF_PROGRESSION_INPUT, _LRCP or _RLCP");
+    f.progression = static_cast<j2kf::OutputProgression>(o->progression);
+  }
   return f;
 }
 
@@ -109,6 +115,7 @@ void j2kf_options_init(j2kf_options* o) {
   o->max_walk_requests = d.max_walk_requests;
   o->max_read_ahead = d.max_read_ahead;
   o->adaptive = d.adaptive ? 1 : 0;
+  o->progression = J2KF_PROGRESSION_INPUT;
 }
 
 j2kf_result* j2kf_fetch_url(const char* url, const j2kf_options* o, char* err, size_t err_len) {

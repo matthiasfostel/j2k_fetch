@@ -37,6 +37,7 @@ const char* kUsage =
     "  -o, --output FILE      where to write the result (default: none)\n"
     "  --part1                write the reduced Part 1 codestream, not HTJ2K\n"
     "  --keep-layers          HTJ2K: keep the quality layers (default: one layer)\n"
+    "  --order lrcp|rlcp      HTJ2K: progression order of the output (default: the input's)\n"
     "  --threads N            transcoder threads, 0 = all (default 1)\n"
     "  --whole                always fetch the whole file\n"
     "  --read-ahead BYTES     smallest read while walking headers (default 4096)\n"
@@ -66,6 +67,7 @@ int main(int argc, char** argv) {
   std::string input, output;
   ReduceOptions opt;
   bool json = false, part1 = false, keep_layers = false;
+  int order = -1;
   unsigned threads = 1;
   std::vector<std::string> headers;
   for (int i = 1; i < argc; ++i) {
@@ -89,6 +91,16 @@ int main(int argc, char** argv) {
       part1 = true;
     } else if (a == "--keep-layers") {
       keep_layers = true;
+    } else if (a == "--order") {
+      const std::string v = value();
+      if (v == "lrcp" || v == "LRCP") {
+        order = 0;
+      } else if (v == "rlcp" || v == "RLCP") {
+        order = 1;
+      } else {
+        std::cerr << "--order: lrcp or rlcp\n";
+        return 2;
+      }
     } else if (a == "--threads") {
       threads = static_cast<unsigned>(number());
     } else if (a == "--whole") {
@@ -160,6 +172,7 @@ int main(int argc, char** argv) {
       format = jph ? "HTJ2K (JPH file)" : "HTJ2K codestream";
       fo.keep_layers = keep_layers;
       fo.threads = threads;
+      fo.progression = static_cast<OutputProgression>(order);
       FetchResult fr = fetch(*source, fo);
       data = std::move(fr.data);
       r = std::move(fr.info);

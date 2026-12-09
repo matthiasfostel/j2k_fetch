@@ -34,6 +34,10 @@ extern "C" {
 #define J2KF_FORMAT_JPH 1   /* HTJ2K in a JPH file */
 #define J2KF_FORMAT_PART1 2 /* reduced Part 1 codestream, not transcoded */
 
+#define J2KF_PROGRESSION_INPUT (-1) /* the order of the input */
+#define J2KF_PROGRESSION_LRCP 0
+#define J2KF_PROGRESSION_RLCP 1     /* resolutions first */
+
 typedef struct j2kf_options {
   uint32_t struct_size; /* sizeof(j2kf_options); set by j2kf_options_init */
   uint32_t discard;
@@ -48,6 +52,7 @@ typedef struct j2kf_options {
   uint32_t max_walk_requests;
   uint64_t max_read_ahead;
   uint32_t adaptive; /* nonzero: size reads and switch strategy from measured timings */
+  int32_t progression; /* J2KF_PROGRESSION_*: order of the HTJ2K output (default: the input's) */
 } j2kf_options;
 
 /* Fills `o` with the defaults. */

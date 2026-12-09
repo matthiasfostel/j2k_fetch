@@ -1,4 +1,6 @@
 export type OutputFormat = 'htj2k' | 'jph' | 'part1' | 0 | 1 | 2;
+/** Progression order of the HTJ2K output: the input's (default), LRCP, or RLCP (resolutions first). */
+export type OutputProgression = 'input' | 'lrcp' | 'rlcp' | -1 | 0 | 1;
 
 export interface FetchOptions {
   /** Discard level: each level halves the width and height. Default 0. */
@@ -7,6 +9,8 @@ export interface FetchOptions {
   format?: OutputFormat;
   /** HTJ2K: keep the quality layers instead of merging them into one. */
   keepLayers?: boolean;
+  /** HTJ2K: progression order of the output. Default 'input'. */
+  progression?: OutputProgression;
   /** Transcoder threads; 0 = all hardware threads. Default 1. */
   threads?: number;
   wholeFile?: boolean;
@@ -44,6 +48,7 @@ export interface FetchResult {
 }
 
 export const Format: { readonly htj2k: 0; readonly jph: 1; readonly part1: 2 };
+export const Progression: { readonly input: -1; readonly lrcp: 0; readonly rlcp: 1 };
 /** source: an http(s) URL, a file path or file: URL, or the bytes. */
 export function fetchImage(source: string | URL | Uint8Array, options?: FetchOptions): Promise<FetchResult>;
 export function info(): { version: string; http: boolean };

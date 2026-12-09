@@ -64,6 +64,7 @@ void read_options(napi_env env, napi_value obj, j2kf_options& o) {
   if (get_number(env, obj, "format", &d)) o.format = static_cast<uint32_t>(d);
   if (get_number(env, obj, "keepLayers", &d)) o.keep_layers = static_cast<uint32_t>(d);
   if (get_number(env, obj, "threads", &d)) o.threads = static_cast<uint32_t>(d);
+  if (get_number(env, obj, "progression", &d)) o.progression = static_cast<int32_t>(d);
   if (get_number(env, obj, "wholeFile", &d)) o.force_whole_file = static_cast<uint32_t>(d);
   if (get_number(env, obj, "adaptive", &d)) o.adaptive = static_cast<uint32_t>(d);
   if (get_number(env, obj, "readAhead", &d)) o.read_ahead = static_cast<uint64_t>(d);

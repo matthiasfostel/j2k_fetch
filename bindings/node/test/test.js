@@ -9,7 +9,7 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const { fetchImage, info } = require('..');
+const { fetchImage, info, Progression } = require('..');
 
 const [dataDir, nativeTool] = process.argv.slice(2).map((p) => path.resolve(p));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'j2kf-node-'));
@@ -20,10 +20,10 @@ const fail = (m) => {
   failures++;
 };
 
-function native(name, discard, format) {
+function native(name, discard, format, extra = []) {
   const out = path.join(tmp, 'native.' + (format === 'jph' ? 'jph' : 'j2c'));
   execFileSync(nativeTool, [path.join(dataDir, name), '-d', String(discard), '-o', out, '--whole-below', '0', '--fixed',
-                            ...(format === 'part1' ? ['--part1'] : [])]);
+                            ...(format === 'part1' ? ['--part1'] : []), ...extra]);
   return fs.readFileSync(out);
 }
 
@@ -92,6 +92,21 @@ async function main() {
       if (Buffer.compare(r.data, want) !== 0) fail(`concurrent fetch ${k} differs`);
     });
 
+    // Progression order of the output: as the native tool's --order, in the COD marker segment
+    const sprog = (b) => {
+      const i = b.indexOf(Buffer.from([0xff, 0x52]));
+      return i < 0 ? -1 : b[i + 5];
+    };
+    for (const [name, order] of [['lrcp_7layers_512.j2k', 'rlcp'], ['rlcp_layers.j2k', 'lrcp'], ['lrcp_layers.j2k', 'rlcp']]) {
+      const wantOrder = native(name, 2, 'htj2k', ['--order', order]);
+      for (const progression of [order, Progression[order]]) {
+        const r = await fetchImage(path.join(dataDir, name), { discard: 2, progression, ...fixed });
+        checks++;
+        if (Buffer.compare(r.data, wantOrder) !== 0) fail(`${name} progression ${progression}: differs from native --order`);
+        if (sprog(r.data) !== Progression[order]) fail(`${name} progression ${progression}: COD says ${sprog(r.data)}`);
+      }
+    }
+
     // Errors reject the promise
     const rejects = async (label, p, re) => {
       try {
@@ -107,6 +122,8 @@ async function main() {
     await rejects('RPCL', fetchImage(path.join(dataDir, 'opj_rpcl.j2k'), { discard: 1 }), /progression|RPCL/i);
     await rejects('bad format', fetchImage(path.join(dataDir, 'rgba_lrcp.j2k'), { format: 'png' }), /format/);
     await rejects('bad source', fetchImage(42), /source/);
+    await rejects('bad progression', fetchImage(path.join(dataDir, 'rgba_lrcp.j2k'), { progression: 'cprl' }), /progression/);
+    await rejects('bad progression number', fetchImage(path.join(dataDir, 'rgba_lrcp.j2k'), { progression: 5 }), /progression/);
   } finally {
     srv.kill();
   }

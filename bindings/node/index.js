@@ -24,12 +24,17 @@ function loadAddon() {
 
 const addon = loadAddon();
 const Format = Object.freeze({ htj2k: 0, jph: 1, part1: 2 });
+const Progression = Object.freeze({ input: -1, lrcp: 0, rlcp: 1 });
 
 function normalize(options = {}) {
   const o = { ...options };
   if (typeof o.format === 'string') {
     if (!(o.format in Format)) throw new TypeError('format must be htj2k, jph or part1');
     o.format = Format[o.format];
+  }
+  if (typeof o.progression === 'string') {
+    if (!(o.progression in Progression)) throw new TypeError('progression must be input, lrcp or rlcp');
+    o.progression = Progression[o.progression];
   }
   return o;
 }
@@ -61,4 +66,4 @@ function fetchImage(source, options) {
   }
 }
 
-module.exports = { fetchImage, Format, info: () => addon.info() };
+module.exports = { fetchImage, Format, Progression, info: () => addon.info() };
