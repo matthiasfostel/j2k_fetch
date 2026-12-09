@@ -1,0 +1,40 @@
+# The Python package (bindings/python), built with CMake into a wheel that
+# carries the C library: pip install . (or build wheels with cibuildwheel).
+[build-system]
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "j2k-fetch"
+version = "0.1.0"
+description = "Fetch a JPEG 2000 image at a discard level over HTTP Range requests, reading only the bytes it needs, and transcode it to HTJ2K"
+readme = "bindings/python/README.md"
+requires-python = ">=3.9"
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: C++",
+  "Topic :: Multimedia :: Graphics",
+]
+
+[project.urls]
+Repository = "https://github.com/matthiasfostel/j2k_fetch"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build.targets = ["j2kfetch_c"]
+install.components = ["python"]
+# ctypes, no CPython extension: one wheel per platform serves every Python 3
+wheel.py-api = "py3"
+wheel.packages = { j2k_fetch = "bindings/python/j2k_fetch" }
+cmake.build-type = "Release"
+sdist.exclude = ["build*/", "bindings/rust/target/", "web/node_modules/", ".github/", "third_party/OpenHTJ2K/conformance_data/", "third_party/OpenHTJ2K/web/", "third_party/OpenHTJ2K/tools/", "third_party/OpenHTJ2K/docs/"]
+
+[tool.scikit-build.cmake.define]
+J2KF_BUILD_TESTS = "OFF"
+J2KF_PYTHON_WHEEL = "ON"
+
+[tool.cibuildwheel]
+build = "cp312-*"   # the wheel is py3-none-<platform>; one build per platform is enough
+skip = "*-musllinux_*"
+test-command = "python -m unittest discover -s {project}/bindings/python/tests"
+

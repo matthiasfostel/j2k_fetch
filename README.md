@@ -262,9 +262,21 @@ native tool's output.
 ## Python
 
 `bindings/python` is a ctypes package over the shared C library
-(`libj2kfetch_c`, built by default), with no compiled extension of its own.
-It finds the library next to the package, through `J2K_FETCH_LIB`, or in the
-repository's `build` folder.
+(`libj2kfetch_c`), with no compiled extension of its own. `pyproject.toml` at
+the top builds it into a wheel with the library inside (scikit-build-core runs
+CMake), so it installs like any package:
+
+```bash
+pip install .                       # or: pip wheel . / python -m build
+```
+
+The `Python wheels` workflow builds wheels for Linux (x86_64, aarch64; with
+libcurl inside) and macOS (arm64) with cibuildwheel, plus an sdist, and keeps
+them as workflow artifacts. A wheel is `py3-none-<platform>`: one per platform
+serves every Python 3.9+. In a source checkout the package also finds the
+library through `J2K_FETCH_LIB` or in the repository's `build` folder.
+For HTTPS, the library uses `J2KF_CA_BUNDLE`, `CURL_CA_BUNDLE` or
+`SSL_CERT_FILE` when set, and otherwise finds the system's CA certificates.
 
 ```python
 import j2k_fetch

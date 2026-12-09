@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 
 #include "http_internal.hpp"
@@ -61,6 +63,30 @@ size_t on_body(char* data, size_t size, size_t n, void* user) {
   return size * n;
 }
 
+// The CA certificates for HTTPS. libcurl looks where its build was told to,
+// which is wrong when the library travels to another distribution (a Python
+// wheel built on AlmaLinux, run on Ubuntu). Use J2KF_CA_BUNDLE, CURL_CA_BUNDLE
+// or SSL_CERT_FILE when set; otherwise libcurl's own default if that file
+// exists; otherwise the first of the usual system bundles. Empty: leave it to
+// libcurl.
+const std::string& ca_bundle() {
+  static const std::string path = [] {
+    for (const char* var : {"J2KF_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE"}) {
+      const char* v = std::getenv(var);
+      if (v && *v) return std::string(v);
+    }
+    auto exists = [](const char* f) { return f && *f && std::ifstream(f).good(); };
+    const curl_version_info_data* info = curl_version_info(CURLVERSION_NOW);
+    if (info && (exists(info->cainfo) || (info->capath && *info->capath))) return std::string();
+    for (const char* f : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+                          "/etc/ssl/ca-bundle.pem", "/etc/pki/tls/cacert.pem", "/etc/ssl/cert.pem"}) {
+      if (exists(f)) return std::string(f);
+    }
+    return std::string();
+  }();
+  return path;
+}
+
 }  // namespace
 
 std::string HttpResponse::header(const std::string& lower_name) const {
@@ -103,6 +129,7 @@ HttpResponse HttpClient::request(const std::string& method, const std::string& u
   curl_easy_setopt(c, CURLOPT_MAXREDIRS, 10L);
   curl_easy_setopt(c, CURLOPT_TIMEOUT, options_.timeout_seconds);
   curl_easy_setopt(c, CURLOPT_USERAGENT, options_.user_agent.c_str());
+  if (!ca_bundle().empty()) curl_easy_setopt(c, CURLOPT_CAINFO, ca_bundle().c_str());
   curl_easy_setopt(c, CURLOPT_HTTPHEADER, list);
   curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, on_header);
   curl_easy_setopt(c, CURLOPT_HEADERDATA, &transfer);
