@@ -35,3 +35,10 @@ if(TARGET j2kfetch_c)
     set_tests_properties(htj2k_test PROPERTIES SKIP_RETURN_CODE 77)
   endif()
 endif()
+
+if(TARGET j2kfetch_node AND J2KF_NODE_EXE AND Python3_Interpreter_FOUND)
+  add_test(NAME node_addon_test
+           COMMAND ${J2KF_NODE_EXE} ${PROJECT_SOURCE_DIR}/bindings/node/test/test.js
+                   ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE:j2k_fetch>)
+  set_tests_properties(node_addon_test PROPERTIES ENVIRONMENT "J2K_FETCH_ADDON=$<TARGET_FILE:j2kfetch_node>")
+endif()
