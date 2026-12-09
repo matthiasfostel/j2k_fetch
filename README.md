@@ -259,6 +259,42 @@ async fn texture(url: String, discard: u32) -> Result<tauri::ipc::Response, Stri
 instead. `cargo test` in `bindings/rust` compares every source kind with the
 native tool's output.
 
+## Python
+
+`bindings/python` is a ctypes package over the shared C library
+(`libj2kfetch_c`, built by default), with no compiled extension of its own.
+It finds the library next to the package, through `J2K_FETCH_LIB`, or in the
+repository's `build` folder.
+
+```python
+import j2k_fetch
+image = j2k_fetch.fetch("http://cdn.example/texture?id=...", discard=2)   # or a path, or bytes
+open("out.j2c", "wb").write(image.data)        # image.width, image.bytes_read, image.requests, ...
+image = await j2k_fetch.fetch_async(url, discard=2, format="jph")
+```
+
+The calls release the GIL, so threads fetch several images at once.
+`fetch_with(read, discard, size=...)` fetches through your own
+`read(offset, length)`; options are keyword arguments (`whole_file`,
+`adaptive`, `read_ahead`, ...); errors raise `J2kFetchError`. Its tests run in
+ctest.
+
+## Go
+
+`bindings/go` is a cgo package, `github.com/matthiasfostel/j2k_fetch/bindings/go`,
+that links the static libraries of the CMake build in `build/` into the Go
+binary. To link a build elsewhere, use `-tags j2kfetch_external` and set
+`CGO_LDFLAGS`.
+
+```go
+img, err := j2kfetch.FetchURL(url, j2kfetch.Discard(2))   // img.Data, img.Width, img.BytesRead, ...
+```
+
+`FetchFile`, `FetchMemory`, `Fetch` (URL or path) and `FetchReader` (an
+`io.ReaderAt` with a `Size`) do the same from other sources; errors are
+`*j2kfetch.Error`. The calls are safe from several goroutines. `go test` in
+`bindings/go` compares every source kind with the native tool's output.
+
 ## Layout
 
 ```
@@ -270,6 +306,8 @@ tests/               unit tests, a local Range/CORS test server, test files
 web/                 WebAssembly package sources, demo and tests
 bindings/node/       Node.js addon (Node-API) and its test
 bindings/rust/       Rust crate (j2k-fetch)
+bindings/python/     Python package (ctypes)
+bindings/go/         Go package (cgo)
 ```
 
 `tests/range_server.py <folder> [port]` also runs on its own, to try the probe
