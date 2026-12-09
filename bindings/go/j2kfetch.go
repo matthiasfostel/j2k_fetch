@@ -116,6 +116,11 @@ type Image struct {
 	Bandwidth    float64 // bytes per second (0 when not measured)
 	ReadAhead    uint64  // the last read-ahead
 	SwitchReason string  // why the walk fetched the rest of a tile ("" if it did not)
+	Progression  string  // progression order of the source: "LRCP" or "RLCP"
+	Layers       uint32  // quality layers in the source
+	LevelsBefore uint32  // decomposition levels in the source
+	LevelsAfter  uint32  // decomposition levels in the output
+	Reason       string  // why the strategy was chosen
 }
 
 // Error is an HTTP or read failure, a file the library cannot read, or an
@@ -144,6 +149,9 @@ func finish(r *C.j2kf_result, err []byte) (*Image, error) {
 		Requests: uint32(C.j2kf_result_requests(r)), Strategy: C.GoString(C.j2kf_result_strategy(r)),
 		RTTMillis: float64(C.j2kf_result_rtt_ms(r)), Bandwidth: float64(C.j2kf_result_bandwidth(r)),
 		ReadAhead: uint64(C.j2kf_result_read_ahead(r)), SwitchReason: C.GoString(C.j2kf_result_switch_reason(r)),
+		Progression: C.GoString(C.j2kf_result_progression(r)), Layers: uint32(C.j2kf_result_layers(r)),
+		LevelsBefore: uint32(C.j2kf_result_levels_before(r)), LevelsAfter: uint32(C.j2kf_result_levels_after(r)),
+		Reason: C.GoString(C.j2kf_result_reason(r)),
 	}
 	if size := C.j2kf_result_size(r); size > 0 {
 		img.Data = C.GoBytes(unsafe.Pointer(C.j2kf_result_data(r)), C.int(size))

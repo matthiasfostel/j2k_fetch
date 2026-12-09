@@ -89,7 +89,7 @@ export async function fetchImage(source, options = {}) {
   readers.set(handle, reader);
   const errLen = 512;
   const err = M._malloc(errLen);
-  const nums = M._malloc(8 * 8);
+  const nums = M._malloc(11 * 8);
   M.j2kfLastError = '';
   try {
     const format = typeof options.format === 'string' ? Format[options.format] : (options.format ?? Format.htj2k);
@@ -106,14 +106,17 @@ export async function fetchImage(source, options = {}) {
     }
     try {
       M._j2kf_wasm_result_numbers(r, nums);
-      const n = M.HEAPF64.subarray(nums >> 3, (nums >> 3) + 8);
+      const n = M.HEAPF64.subarray(nums >> 3, (nums >> 3) + 11);
       const ptr = M._j2kf_result_data(r);
       const size = M._j2kf_result_size(r);
       return {
         data: M.HEAPU8.slice(ptr, ptr + size),
         width: n[0], height: n[1], sourceSize: n[2], bytesRead: n[3], requests: n[4],
         rttMs: n[5], bandwidth: n[6], readAhead: n[7],
+        progression: M.UTF8ToString(M._j2kf_result_progression(r)),
+        layers: n[8], levelsBefore: n[9], levelsAfter: n[10],
         strategy: M.UTF8ToString(M._j2kf_result_strategy(r)),
+        reason: M.UTF8ToString(M._j2kf_result_reason(r)),
         switchReason: M.UTF8ToString(M._j2kf_result_switch_reason(r)),
       };
     } finally {

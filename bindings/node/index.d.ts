@@ -29,6 +29,15 @@ export interface FetchResult {
   /** 'whole_file', 'walk' or 'walk+rest' */
   strategy: string;
   switchReason: string;
+  /** Progression order of the source: 'LRCP' or 'RLCP' */
+  progression: string;
+  /** Quality layers in the source */
+  layers: number;
+  /** Decomposition levels in the source, and in the output */
+  levelsBefore: number;
+  levelsAfter: number;
+  /** Why the strategy was chosen */
+  reason: string;
   rttMs: number;
   bandwidth: number;
   readAhead: number;

@@ -52,6 +52,11 @@ class Image:
     bandwidth: float     # bytes per second (0 when not measured)
     read_ahead: int      # the last read-ahead
     switch_reason: str   # why the walk fetched the rest of a tile ("" if it did not)
+    progression: str     # progression order of the source: "LRCP" or "RLCP"
+    layers: int          # quality layers in the source
+    levels_before: int   # decomposition levels in the source
+    levels_after: int    # decomposition levels in the output
+    reason: str          # why the strategy was chosen
 
 
 class _Options(ctypes.Structure):
@@ -121,7 +126,9 @@ for name, restype in (("data", ctypes.c_void_p), ("size", ctypes.c_size_t), ("wi
                       ("bytes_read", ctypes.c_uint64), ("requests", ctypes.c_uint32),
                       ("strategy", ctypes.c_char_p), ("rtt_ms", ctypes.c_double),
                       ("bandwidth", ctypes.c_double), ("read_ahead", ctypes.c_uint64),
-                      ("switch_reason", ctypes.c_char_p)):
+                      ("switch_reason", ctypes.c_char_p), ("progression", ctypes.c_char_p),
+                      ("layers", ctypes.c_uint32), ("levels_before", ctypes.c_uint32),
+                      ("levels_after", ctypes.c_uint32), ("reason", ctypes.c_char_p)):
     f = getattr(_lib, "j2kf_result_" + name)
     f.argtypes = [_Result]
     f.restype = restype
@@ -169,6 +176,11 @@ def _finish(r, err) -> Image:
             rtt_ms=_lib.j2kf_result_rtt_ms(r), bandwidth=_lib.j2kf_result_bandwidth(r),
             read_ahead=_lib.j2kf_result_read_ahead(r),
             switch_reason=(_lib.j2kf_result_switch_reason(r) or b"").decode(),
+            progression=(_lib.j2kf_result_progression(r) or b"").decode(),
+            layers=_lib.j2kf_result_layers(r),
+            levels_before=_lib.j2kf_result_levels_before(r),
+            levels_after=_lib.j2kf_result_levels_after(r),
+            reason=(_lib.j2kf_result_reason(r) or b"").decode(),
         )
     finally:
         _lib.j2kf_result_free(r)

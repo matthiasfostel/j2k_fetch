@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -123,6 +124,14 @@ func TestIdenticalToNative(t *testing.T) {
 			}
 			if !bytes.Equal(img.Data, want) {
 				t.Errorf("%s d=%d %d %s: differs from native", c.name, c.discard, c.format, s.label)
+			}
+			wantOrder := "LRCP"
+			if strings.HasPrefix(c.name, "rlcp") {
+				wantOrder = "RLCP"
+			}
+			if img.Progression != wantOrder || img.Layers == 0 || img.LevelsBefore-img.LevelsAfter != c.discard || img.Reason == "" {
+				t.Errorf("%s %s: progression %q, %d layers, levels %d -> %d, reason %q", c.name, s.label,
+					img.Progression, img.Layers, img.LevelsBefore, img.LevelsAfter, img.Reason)
 			}
 			if img.Width == 0 || img.Height == 0 {
 				t.Errorf("%s %s: no size", c.name, s.label)

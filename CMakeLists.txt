@@ -111,7 +111,7 @@ if(EMSCRIPTEN AND J2KF_WITH_OPENHTJ2K)
   target_link_libraries(j2k_fetch_wasm PRIVATE j2kfetch)
   target_compile_options(j2k_fetch_wasm PRIVATE ${J2KF_WARNINGS})
   set(J2KF_WASM_EXPORTS "_malloc,_free,_j2kf_wasm_fetch,_j2kf_wasm_result_numbers,_j2kf_result_data,\
-_j2kf_result_size,_j2kf_result_strategy,_j2kf_result_switch_reason,_j2kf_result_free,_j2kf_version")
+_j2kf_result_size,_j2kf_result_strategy,_j2kf_result_switch_reason,_j2kf_result_progression,_j2kf_result_reason,_j2kf_result_free,_j2kf_version")
   target_link_options(j2k_fetch_wasm PRIVATE
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createJ2kFetchModule
     -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2GB -sFILESYSTEM=0

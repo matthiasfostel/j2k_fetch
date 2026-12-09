@@ -67,6 +67,10 @@ async function main() {
         if (!Buffer.isBuffer(r.data)) fail(`${name} ${label}: data is not a Buffer`);
         else if (Buffer.compare(r.data, want) !== 0) fail(`${name} d=${discard} ${format} ${label}: differs from native`);
         if (!(r.width > 0 && r.height > 0)) fail(`${name} ${label}: no size`);
+        const order = name.startsWith('rlcp') ? 'RLCP' : 'LRCP';
+        if (r.progression !== order || !(r.layers >= 1) || r.levelsBefore - r.levelsAfter !== discard || !r.reason) {
+          fail(`${name} ${label}: ${r.progression}, ${r.layers} layers, ${r.levelsBefore} -> ${r.levelsAfter}, ${r.reason}`);
+        }
         if (label === 'http' && !(r.requests >= 1 && r.bytesRead <= r.sourceSize)) {
           fail(`${name} http: requests ${r.requests}, read ${r.bytesRead} of ${r.sourceSize}`);
         }

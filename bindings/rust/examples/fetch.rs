@@ -12,9 +12,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let image = j2k_fetch::fetch(&args[1], &options)?;
     std::fs::write(&args[3], &image.data)?;
     println!(
-        "{}x{}: read {} of {} bytes in {} requests ({}), wrote {} bytes",
-        image.width, image.height, image.bytes_read, image.source_size, image.requests, image.strategy,
-        image.data.len()
+        "{}x{} ({}, {} layers, {} -> {} levels): read {} of {} bytes in {} requests ({}), wrote {} bytes",
+        image.width, image.height, image.progression, image.layers, image.levels_before, image.levels_after,
+        image.bytes_read, image.source_size, image.requests, image.strategy, image.data.len()
     );
     Ok(())
 }

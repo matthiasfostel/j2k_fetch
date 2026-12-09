@@ -138,6 +138,15 @@ pub struct Image {
     pub read_ahead: u64,
     /// Why the walk fetched the rest of a tile ("" if it did not)
     pub switch_reason: String,
+    /// Progression order of the source: "LRCP" or "RLCP"
+    pub progression: String,
+    /// Quality layers in the source
+    pub layers: u32,
+    /// Decomposition levels in the source, and in the output
+    pub levels_before: u32,
+    pub levels_after: u32,
+    /// Why the strategy was chosen
+    pub reason: String,
 }
 
 /// An error from the library: an HTTP or read failure, a file it cannot
@@ -193,6 +202,11 @@ fn finish(r: *mut sys::j2kf_result, err: &[u8]) -> Result<Image> {
             bandwidth: sys::j2kf_result_bandwidth(r),
             read_ahead: sys::j2kf_result_read_ahead(r),
             switch_reason: c_str(sys::j2kf_result_switch_reason(r)),
+            progression: c_str(sys::j2kf_result_progression(r)),
+            layers: sys::j2kf_result_layers(r),
+            levels_before: sys::j2kf_result_levels_before(r),
+            levels_after: sys::j2kf_result_levels_after(r),
+            reason: c_str(sys::j2kf_result_reason(r)),
         };
         sys::j2kf_result_free(r);
         Ok(image)

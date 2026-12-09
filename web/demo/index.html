@@ -56,7 +56,9 @@ origin, allow this page with CORS and expose <code>Content-Range</code>.</p>
       const link = URL.createObjectURL(new Blob([r.data], { type: 'application/octet-stream' }));
       const rows = [
         ['Image', `${r.width} × ${r.height}`],
-        ['Strategy', r.strategy + (r.switchReason ? ` (${r.switchReason})` : '')],
+        ['Source', `${r.progression}, ${r.layers} layer${r.layers === 1 ? '' : 's'}, ` +
+                   `${r.levelsBefore} → ${r.levelsAfter} decomposition levels`],
+        ['Strategy', r.strategy + (r.reason ? `: ${r.reason}` : '') + (r.switchReason ? ` (${r.switchReason})` : '')],
         ['Read', `${r.bytesRead.toLocaleString()} of ${r.sourceSize.toLocaleString()} bytes in ${r.requests} requests`],
         ['Link', r.rttMs ? `${r.rttMs.toFixed(1)} ms round trip, ${(r.bandwidth / 1e6).toFixed(2)} MB/s` : 'not measured'],
         ['Time', `${ms.toFixed(0)} ms`],
