@@ -33,6 +33,10 @@ if(TARGET j2kfetch_c)
              COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/reduce_test.py
                      $<TARGET_FILE:j2k_fetch> ${CMAKE_CURRENT_SOURCE_DIR}/data --htj2k)
     set_tests_properties(htj2k_test PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME python_binding_test
+             COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${PROJECT_SOURCE_DIR}/bindings/python/tests)
+    set_tests_properties(python_binding_test PROPERTIES ENVIRONMENT
+                         "J2K_FETCH_LIB=$<TARGET_FILE:j2kfetch_c>;J2K_FETCH_TOOL=$<TARGET_FILE:j2k_fetch>")
   endif()
 endif()
 

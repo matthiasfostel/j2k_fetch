@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "j2k-fetch"
+version = "0.1.0"
+description = "Fetch a JPEG 2000 image at a discard level over HTTP Range requests, reading only the bytes it needs, and transcode it to HTJ2K"
+requires-python = ">=3.9"
+
+[project.urls]
+Repository = "https://github.com/matthiasfostel/j2k_fetch"
+
+[tool.setuptools]
+packages = ["j2k_fetch"]
+
+[tool.setuptools.package-data]
+j2k_fetch = ["*.so", "*.so.*", "*.dylib", "*.dll", "py.typed"]

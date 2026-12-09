@@ -34,6 +34,12 @@ jobs:
         run: cargo test --manifest-path bindings/rust/Cargo.toml
         env:
           J2K_FETCH_BUILD_DIR: ${{ github.workspace }}/build
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Go package
+        run: cd bindings/go && go vet ./... && go test ./...
 
   wasm:
     runs-on: ubuntu-latest
