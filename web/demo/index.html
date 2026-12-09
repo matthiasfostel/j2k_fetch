@@ -38,14 +38,23 @@ origin, allow this page with CORS and expose <code>Content-Range</code>.</p>
 
 <script type="module">
   import { J2kFetcher } from './client.mjs';
-  const fetcher = new J2kFetcher({ workers: 2 });
   const $ = (id) => document.getElementById(id);
+  // Show any error on the page, not only in the console
+  const show = (e) => { $('error').textContent = String(e && e.message ? e.message : e); $('go').disabled = false; };
+  addEventListener('error', (e) => show(e.error || e.message));
+  addEventListener('unhandledrejection', (e) => show(e.reason));
+  let fetcher;
+  try {
+    fetcher = new J2kFetcher({ workers: 2 });
+  } catch (e) {
+    show('could not start the workers: ' + e.message);
+  }
   const params = new URLSearchParams(location.search);
   if (params.get('url')) $('url').value = params.get('url');
 
   $('go').onclick = async () => {
     $('error').textContent = '';
-    $('out').innerHTML = '';
+    $('out').innerHTML = '<tr><td>Fetching…</td></tr>';
     $('go').disabled = true;
     const t0 = performance.now();
     try {
@@ -64,6 +73,7 @@ origin, allow this page with CORS and expose <code>Content-Range</code>.</p>
       ];
       $('out').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
     } catch (e) {
+      $('out').innerHTML = '';
       $('error').textContent = e.message;
     } finally {
       $('go').disabled = false;
