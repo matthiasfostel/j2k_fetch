@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>j2k-fetch browser test</title>
+<script type="module">
+  // Fetches through a pool of workers from another origin (?data=...), then
+  // reports SHA-256 digests of the outputs in window.results.
+  import { J2kFetcher } from './client.mjs';
+  const data = new URLSearchParams(location.search).get('data');
+  const hex = async (bytes) =>
+    [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const cases = [
+    ['full/lrcp_7layers_512.j2k', { discard: 2, format: 'htj2k' }],
+    ['full/lrcp_7layers_512.j2k', { discard: 4, format: 'part1' }],
+    ['full/lrcp_7layers_512.j2k', { discard: 1, format: 'jph' }],
+    ['full/rgba_lrcp.j2k', { discard: 3, format: 'htj2k' }],
+    ['full/opj_lrcp_tiles_plt.j2k', { discard: 2, format: 'htj2k' }],
+    ['cors-noexpose/rlcp_layers.j2k', { discard: 2, format: 'htj2k' }],
+    ['range/lrcp_layers.j2k', { discard: 1, format: 'htj2k' }],
+  ];
+  const fetcher = new J2kFetcher({ workers: 3 });
+  window.results = await Promise.all(cases.map(async ([path, opts]) => {
+    const o = { ...opts, wholeFileBelow: 0, adaptive: false };
+    try {
+      const r = await fetcher.fetch(`${data}/${path}`, o);
+      return { path, opts, ok: true, sha256: await hex(r.data), width: r.width, strategy: r.strategy,
+               bytesRead: r.bytesRead, sourceSize: r.sourceSize, requests: r.requests };
+    } catch (e) {
+      return { path, opts, ok: false, error: e.message };
+    }
+  }));
+  fetcher.terminate();
+  document.title = 'done';
+</script>

@@ -14,14 +14,14 @@ git -C third_party/OpenHTJ2K pull origin main
 git add third_party/OpenHTJ2K && git commit -m "Update OpenHTJ2K"
 ```
 
-Status: **step 3 of 4, transcoding and the library API.**
+Status: **step 4 of 4, bindings.** The WebAssembly build is in; Node, Rust, Python and Go are next.
 
 | Step | What | State |
 |---|---|---|
 | 1 | `j2k_probe`: what a CDN and its files allow | done |
 | 2 | Partial fetch for a resolution (LRCP and RLCP only): `j2k_fetch` | done |
 | 3 | Transcode to HTJ2K; library API, C interface | done |
-| 4 | Bindings: Web worker, then Rust, Python, Go, Node | planned |
+| 4 | Bindings: WebAssembly (done); Node (N-API), Rust (for Tauri), Python, Go | in progress |
 
 ## Build
 
@@ -158,6 +158,41 @@ if (r) {
 `j2kf_fetch_callback` takes a read function `(offset, length) -> bytes`, so a
 binding can use its own HTTP client (the browser's `fetch`, for example).
 
+## WebAssembly
+
+```bash
+emcmake cmake -B build-wasm -DCMAKE_BUILD_TYPE=Release -DJ2KF_WITH_CURL=OFF
+cmake --build build-wasm -j      # the package is build-wasm/web (package.json, .mjs, .wasm, .d.ts)
+```
+
+The module reads synchronously through a reader function `(offset, length) =>
+{ bytes, total }`, so it runs in a Web worker (synchronous `XMLHttpRequest`
+with a Range header) or anywhere a reader can answer synchronously, such as
+Node.js with bytes in memory:
+
+```js
+import { fetchImage, bufferReader } from 'j2k-fetch';
+const r = await fetchImage(bufferReader(bytes), { discard: 2 });   // r.data: HTJ2K
+```
+
+On a page, `client.mjs` runs `worker.mjs` in a pool of module workers:
+
+```js
+import { J2kFetcher } from 'j2k-fetch/client';
+const r = await new J2kFetcher({ workers: 4 }).fetch(url, { discard: 2, format: 'jph' });
+```
+
+**Browsers enforce CORS.** The server must allow the page's origin and expose
+`Content-Range`, and an `https://` page cannot read an `http://` URL. The asset
+CDN does neither, so in a browser this needs a relay in front of it. The
+project's targets are Node, Electron and Tauri, where native bindings (next)
+fetch with libcurl and no CORS. `build-wasm/web/demo.html` is a small demo
+page.
+
+`web/test/node_test.mjs` and `web/test/browser_test.mjs` (headless Chromium,
+workers fetching cross-origin from the local test server) check that the
+module's output is byte for byte the native tool's.
+
 ## Layout
 
 ```
@@ -166,6 +201,7 @@ src/                 core (no network), libcurl transport, C++ API, C interface
 third_party/         OpenHTJ2K (submodule)
 tools/              j2k_probe and j2k_fetch
 tests/               unit tests, a local Range/CORS test server, test files
+web/                 WebAssembly package sources, demo and tests
 ```
 
 `tests/range_server.py <folder> [port]` also runs on its own, to try the probe

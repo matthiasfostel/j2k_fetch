@@ -1,0 +1,15 @@
+{
+  "name": "j2k-fetch",
+  "version": "0.1.0",
+  "description": "Fetch JPEG 2000 images at a discard level with HTTP Range requests, and transcode them to HTJ2K (WebAssembly, for Web workers)",
+  "type": "module",
+  "main": "./j2k-fetch.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./j2k-fetch.mjs" },
+    "./client": { "types": "./index.d.ts", "default": "./client.mjs" },
+    "./worker": "./worker.mjs"
+  },
+  "files": ["j2k-fetch.mjs", "client.mjs", "worker.mjs", "j2k_fetch_wasm.mjs", "j2k_fetch_wasm.wasm", "index.d.ts"],
+  "license": "UNLICENSED"
+}
