@@ -193,6 +193,72 @@ page.
 workers fetching cross-origin from the local test server) check that the
 module's output is byte for byte the native tool's.
 
+## Node.js and Electron
+
+A Node-API addon over the C interface, with libcurl inside: no CORS, any
+`http://` or `https://` URL, and the fetch and transcode run on the libuv
+thread pool, so several images download at once (`UV_THREADPOOL_SIZE`, 4 by
+default). It works in Electron's main process (or a utility process); pass
+the result to a renderer over IPC.
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DJ2KF_BUILD_NODE=ON
+cmake --build build -j --target j2kfetch_node   # build/bindings/node/j2kfetch_node.node
+```
+
+```js
+const { fetchImage } = require('./bindings/node');
+const r = await fetchImage('http://cdn.example/texture?id=...', { discard: 2 });
+// r.data: Buffer (HTJ2K codestream), r.width, r.height, r.bytesRead, r.requests, r.strategy
+```
+
+The source can also be a file path, a `file:` URL or a `Buffer`. Options are
+the C options in camelCase (`discard`, `format: 'htj2k' | 'jph' | 'part1'`,
+`keepLayers`, `wholeFile`, `adaptive`, `readAhead`, ...), and errors reject
+the promise. The addon uses Node-API 8, so one build runs on Node 16 and later
+and on Electron without rebuilding against Electron's headers.
+`J2K_FETCH_ADDON` points `index.js` at another copy of the `.node` file.
+`bindings/node/test/test.js` (in ctest) compares files, memory and HTTP
+fetches, and concurrent ones, with the native tool's output.
+
+## Rust and Tauri
+
+`bindings/rust` is the `j2k-fetch` crate. Its build script builds the library
+with CMake and links it statically, so the application ships as one binary;
+it needs CMake, a C++17 compiler and libcurl's development files. Cargo checks
+out the OpenHTJ2K submodule for a git dependency:
+
+```toml
+[dependencies]
+j2k-fetch = { git = "https://github.com/matthiasfostel/j2k_fetch" }
+```
+
+```rust
+let image = j2k_fetch::fetch_url(url, &j2k_fetch::Options::discard(2))?;
+// image.data: Vec<u8> (HTJ2K), image.width, image.height, image.bytes_read, image.requests
+```
+
+`fetch_file`, `fetch_memory`, `fetch` (URL or path) and `fetch_with` (your own
+`RangeRead`, for example another HTTP client) do the same from other sources.
+The calls block, so in a Tauri command run them on a blocking thread:
+
+```rust
+#[tauri::command]
+async fn texture(url: String, discard: u32) -> Result<tauri::ipc::Response, String> {
+    let image = tauri::async_runtime::spawn_blocking(move || {
+        j2k_fetch::fetch_url(&url, &j2k_fetch::Options::discard(discard))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(image.data))   // raw bytes to the webview, no JSON
+}
+```
+
+`J2K_FETCH_BUILD_DIR` points the build script at an existing CMake build
+instead. `cargo test` in `bindings/rust` compares every source kind with the
+native tool's output.
+
 ## Layout
 
 ```
@@ -202,6 +268,8 @@ third_party/         OpenHTJ2K (submodule)
 tools/              j2k_probe and j2k_fetch
 tests/               unit tests, a local Range/CORS test server, test files
 web/                 WebAssembly package sources, demo and tests
+bindings/node/       Node.js addon (Node-API) and its test
+bindings/rust/       Rust crate (j2k-fetch)
 ```
 
 `tests/range_server.py <folder> [port]` also runs on its own, to try the probe

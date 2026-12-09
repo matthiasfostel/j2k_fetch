@@ -21,12 +21,19 @@ jobs:
       - name: Install OpenJPEG (macOS)
         if: runner.os == 'macOS'
         run: brew install openjpeg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DJ2KF_BUILD_NODE=ON
       - name: Build
         run: cmake --build build -j
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Rust crate
+        run: cargo test --manifest-path bindings/rust/Cargo.toml
+        env:
+          J2K_FETCH_BUILD_DIR: ${{ github.workspace }}/build
 
   wasm:
     runs-on: ubuntu-latest

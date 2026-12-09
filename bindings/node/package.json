@@ -1,0 +1,10 @@
+{
+  "name": "j2k-fetch-node",
+  "version": "0.1.0",
+  "description": "Fetch JPEG 2000 images at a discard level with HTTP Range requests and transcode them to HTJ2K (native Node.js addon, for Node and Electron)",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "j2kfetch_node.node"],
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}

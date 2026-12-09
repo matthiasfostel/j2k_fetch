@@ -1,0 +1,40 @@
+export type OutputFormat = 'htj2k' | 'jph' | 'part1' | 0 | 1 | 2;
+
+export interface FetchOptions {
+  /** Discard level: each level halves the width and height. Default 0. */
+  discard?: number;
+  /** An HTJ2K codestream (default), a JPH file, or the reduced Part 1 codestream. */
+  format?: OutputFormat;
+  /** HTJ2K: keep the quality layers instead of merging them into one. */
+  keepLayers?: boolean;
+  /** Transcoder threads; 0 = all hardware threads. Default 1. */
+  threads?: number;
+  wholeFile?: boolean;
+  adaptive?: boolean;
+  readAhead?: number;
+  maxReadAhead?: number;
+  firstRead?: number;
+  wholeFileBelow?: number;
+  minDiscardForWalk?: number;
+  maxWalkRequests?: number;
+}
+
+export interface FetchResult {
+  data: Buffer;
+  width: number;
+  height: number;
+  sourceSize: number;
+  bytesRead: number;
+  requests: number;
+  /** 'whole_file', 'walk' or 'walk+rest' */
+  strategy: string;
+  switchReason: string;
+  rttMs: number;
+  bandwidth: number;
+  readAhead: number;
+}
+
+export const Format: { readonly htj2k: 0; readonly jph: 1; readonly part1: 2 };
+/** source: an http(s) URL, a file path or file: URL, or the bytes. */
+export function fetchImage(source: string | URL | Uint8Array, options?: FetchOptions): Promise<FetchResult>;
+export function info(): { version: string; http: boolean };

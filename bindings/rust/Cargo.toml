@@ -1,0 +1,16 @@
+[package]
+name = "j2k-fetch"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Fetch a JPEG 2000 image at a discard level over HTTP Range requests, reading only the bytes it needs, and transcode it to HTJ2K"
+repository = "https://github.com/matthiasfostel/j2k_fetch"
+links = "j2kfetch"
+build = "build.rs"
+
+[lib]
+name = "j2k_fetch"
+
+[dependencies]
+
+[dev-dependencies]
