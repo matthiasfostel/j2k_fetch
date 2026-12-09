@@ -21,8 +21,11 @@ jobs:
       - name: Install OpenJPEG (macOS)
         if: runner.os == 'macOS'
         run: brew install openjpeg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DJ2KF_BUILD_NODE=ON
       - name: Build
         run: cmake --build build -j
       - name: Test

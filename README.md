@@ -193,6 +193,34 @@ page.
 workers fetching cross-origin from the local test server) check that the
 module's output is byte for byte the native tool's.
 
+## Node.js and Electron
+
+A Node-API addon over the C interface, with libcurl inside: no CORS, any
+`http://` or `https://` URL, and the fetch and transcode run on the libuv
+thread pool, so several images download at once (`UV_THREADPOOL_SIZE`, 4 by
+default). It works in Electron's main process (or a utility process); pass
+the result to a renderer over IPC.
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DJ2KF_BUILD_NODE=ON
+cmake --build build -j --target j2kfetch_node   # build/bindings/node/j2kfetch_node.node
+```
+
+```js
+const { fetchImage } = require('./bindings/node');
+const r = await fetchImage('http://cdn.example/texture?id=...', { discard: 2 });
+// r.data: Buffer (HTJ2K codestream), r.width, r.height, r.bytesRead, r.requests, r.strategy
+```
+
+The source can also be a file path, a `file:` URL or a `Buffer`. Options are
+the C options in camelCase (`discard`, `format: 'htj2k' | 'jph' | 'part1'`,
+`keepLayers`, `wholeFile`, `adaptive`, `readAhead`, ...), and errors reject
+the promise. The addon uses Node-API 8, so one build runs on Node 16 and later
+and on Electron without rebuilding against Electron's headers.
+`J2K_FETCH_ADDON` points `index.js` at another copy of the `.node` file.
+`bindings/node/test/test.js` (in ctest) compares files, memory and HTTP
+fetches, and concurrent ones, with the native tool's output.
+
 ## Layout
 
 ```
@@ -202,6 +230,7 @@ third_party/         OpenHTJ2K (submodule)
 tools/              j2k_probe and j2k_fetch
 tests/               unit tests, a local Range/CORS test server, test files
 web/                 WebAssembly package sources, demo and tests
+bindings/node/       Node.js addon (Node-API) and its test
 ```
 
 `tests/range_server.py <folder> [port]` also runs on its own, to try the probe
