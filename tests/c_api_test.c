@@ -48,6 +48,13 @@ static int is_htj2k(const uint8_t* p, size_t n) {
   return n > 4 + lsiz + 2 && p[4 + lsiz] == 0xFF && p[5 + lsiz] == 0x50;
 }
 
+/* The progression order (Sprog) of the first COD marker segment, or -1 */
+static int cod_progression(const uint8_t* p, size_t n) {
+  for (size_t i = 0; i + 5 < n; ++i)
+    if (p[i] == 0xFF && p[i + 1] == 0x52) return p[i + 5];
+  return -1;
+}
+
 int main(int argc, char** argv) {
   char err[256];
   char path[1024];
@@ -101,6 +108,23 @@ int main(int argc, char** argv) {
     CHECK(strcmp(j2kf_result_strategy(r), "whole_file") == 0);
     j2kf_result_free(r);
   }
+
+  /* Progression order of the output: the input's, or RLCP / LRCP on request */
+  o.format = J2KF_FORMAT_HTJ2K;
+  o.force_whole_file = 0;
+  CHECK(o.progression == J2KF_PROGRESSION_INPUT);
+  r = j2kf_fetch_memory(m.data, m.size, &o, err, sizeof err);
+  CHECK(r != NULL && cod_progression(j2kf_result_data(r), j2kf_result_size(r)) == J2KF_PROGRESSION_LRCP);
+  j2kf_result_free(r);
+  o.progression = J2KF_PROGRESSION_RLCP;
+  r = j2kf_fetch_memory(m.data, m.size, &o, err, sizeof err);
+  CHECK(r != NULL && is_htj2k(j2kf_result_data(r), j2kf_result_size(r)));
+  CHECK(r != NULL && cod_progression(j2kf_result_data(r), j2kf_result_size(r)) == J2KF_PROGRESSION_RLCP);
+  j2kf_result_free(r);
+  o.progression = 7;
+  CHECK(j2kf_fetch_memory(m.data, m.size, &o, err, sizeof err) == NULL);
+  CHECK(strstr(err, "progression") != NULL);
+  o.progression = J2KF_PROGRESSION_INPUT;
 
   /* JPH */
   o.format = J2KF_FORMAT_JPH;

@@ -82,13 +82,16 @@ build/j2k_fetch <url or file> -d 2 -o out.j2c   # discard level 2, HTJ2K codestr
 build/j2k_fetch <url or file> -d 2 -o out.jph   # the same in a JPH file
 build/j2k_fetch <url or file> -d 2 -o out.j2k --part1   # the reduced Part 1 codestream
 build/j2k_fetch <url> -d 3 --json               # transfer stats for scripts
+build/j2k_fetch <url or file> -d 2 -o out.j2c --order rlcp   # HTJ2K in RLCP order
 ```
 
 First it builds a Part 1 codestream with `d` fewer decomposition levels. Its
 packets are the input's packets for the resolutions kept, unchanged, so a
 decoder gives exactly the samples it gives for the full file with "reduce d".
 Then OpenHTJ2K transcodes it to HTJ2K without decoding the image (one quality
-layer, or the input's with `--keep-layers`). The tests check both outputs
+layer, or the input's with `--keep-layers`), in the input's progression order
+or the one `--order lrcp|rlcp` asks for. RLCP puts the resolutions first, so a
+decoder that wants fewer of them can stop early. The tests check both outputs
 against OpenJPEG's own reduce, pixel for pixel. How the bytes are fetched:
 
 - **Small files** (64 KB or less, `--whole-below`) and **discard 0**: the whole
@@ -214,7 +217,7 @@ const r = await fetchImage('http://cdn.example/texture?id=...', { discard: 2 });
 
 The source can also be a file path, a `file:` URL or a `Buffer`. Options are
 the C options in camelCase (`discard`, `format: 'htj2k' | 'jph' | 'part1'`,
-`keepLayers`, `wholeFile`, `adaptive`, `readAhead`, ...), and errors reject
+`keepLayers`, `progression: 'input' | 'lrcp' | 'rlcp'`, `wholeFile`, `adaptive`, `readAhead`, ...), and errors reject
 the promise. The addon uses Node-API 8, so one build runs on Node 16 and later
 and on Electron without rebuilding against Electron's headers.
 `J2K_FETCH_ADDON` points `index.js` at another copy of the `.node` file.

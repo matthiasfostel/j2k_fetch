@@ -16,11 +16,20 @@ enum class OutputFormat {
   part1_codestream,  // the reduced Part 1 codestream, not transcoded
 };
 
+// Progression order of the HTJ2K output.
+enum class OutputProgression {
+  input = -1,  // the order of the input (LRCP or RLCP)
+  lrcp = 0,    // layer, resolution, component, position
+  rlcp = 1,    // resolution, layer, component, position: the resolutions come first, so a
+               // reader can stop after the ones it needs
+};
+
 struct FetchOptions {
   ReduceOptions reduce;                       // discard level and fetch strategy
   OutputFormat format = OutputFormat::htj2k_codestream;
   bool keep_layers = false;                   // HTJ2K: keep the quality layers (default: merge into one)
   unsigned threads = 1;                       // transcoder threads; 0 = all hardware threads
+  OutputProgression progression = OutputProgression::input;  // HTJ2K output only
 };
 
 struct FetchResult {
@@ -37,7 +46,8 @@ FetchResult fetch(RangeSource& source, const FetchOptions& options);
 
 // Transcodes a Part 1 codestream (or JP2 file) to HTJ2K.
 std::vector<uint8_t> transcode_to_htj2k(const std::vector<uint8_t>& part1, bool jph, bool keep_layers,
-                                        unsigned threads);
+                                        unsigned threads,
+                                        OutputProgression progression = OutputProgression::input);
 
 const char* version();
 
