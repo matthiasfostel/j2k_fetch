@@ -56,6 +56,9 @@ if(J2KF_WITH_OPENHTJ2K)
                         "or configure with -DJ2KF_WITH_OPENHTJ2K=OFF")
   endif()
   set(OPENHTJ2K_BUILD_APPS OFF CACHE BOOL "" FORCE)
+  # libtiff is only for OpenHTJ2K's image I/O, which the library does not use;
+  # without it the static library has no extra link dependency.
+  set(CMAKE_DISABLE_FIND_PACKAGE_TIFF ON)
   set(OPENHTJ2K_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(J2KF_SAVED_SHARED ${BUILD_SHARED_LIBS})
   set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -82,6 +85,23 @@ if(J2KF_WITH_OPENHTJ2K)
     target_link_libraries(j2kfetch_c PRIVATE j2k_fetch_http)
     target_compile_definitions(j2kfetch_c PRIVATE J2KF_WITH_CURL)
   endif()
+
+  # The C interface as a static library, for bindings that link everything
+  # into one binary (Rust). j2kfetch_static_libs.txt lists the archives to
+  # link, in order; the system libraries (libcurl, the C++ runtime, threads)
+  # are up to the binding.
+  add_library(j2kfetch_c_static STATIC src/c_api.cpp)
+  target_link_libraries(j2kfetch_c_static PUBLIC j2kfetch)
+  target_compile_options(j2kfetch_c_static PRIVATE ${J2KF_WARNINGS})
+  set_target_properties(j2kfetch_c_static PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  set(J2KF_STATIC_LIBS "$<TARGET_FILE:j2kfetch_c_static>\n$<TARGET_FILE:j2kfetch>\n")
+  if(J2KF_WITH_CURL)
+    target_link_libraries(j2kfetch_c_static PUBLIC j2k_fetch_http)
+    target_compile_definitions(j2kfetch_c_static PRIVATE J2KF_WITH_CURL)
+    string(APPEND J2KF_STATIC_LIBS "$<TARGET_FILE:j2k_fetch_http>\n")
+  endif()
+  string(APPEND J2KF_STATIC_LIBS "$<TARGET_FILE:j2k_fetch_core>\n$<TARGET_FILE:open_htj2k>\n")
+  file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/j2kfetch_static_libs.txt CONTENT "${J2KF_STATIC_LIBS}")
   endif()
 endif()
 

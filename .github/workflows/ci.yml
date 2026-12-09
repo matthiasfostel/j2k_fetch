@@ -30,6 +30,10 @@ jobs:
         run: cmake --build build -j
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Rust crate
+        run: cargo test --manifest-path bindings/rust/Cargo.toml
+        env:
+          J2K_FETCH_BUILD_DIR: ${{ github.workspace }}/build
 
   wasm:
     runs-on: ubuntu-latest
