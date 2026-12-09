@@ -69,7 +69,8 @@ EMSCRIPTEN_KEEPALIVE j2kf_result* j2kf_wasm_fetch(int handle, int discard, int f
 }
 
 // Numbers of a result: width, height, source size, bytes read, requests,
-// round trip (ms), bandwidth (bytes/s), read-ahead.
+// round trip (ms), bandwidth (bytes/s), read-ahead, layers, levels before
+// and after the discard.
 EMSCRIPTEN_KEEPALIVE void j2kf_wasm_result_numbers(const j2kf_result* r, double* out) {
   out[0] = j2kf_result_width(r);
   out[1] = j2kf_result_height(r);
@@ -79,6 +80,9 @@ EMSCRIPTEN_KEEPALIVE void j2kf_wasm_result_numbers(const j2kf_result* r, double*
   out[5] = j2kf_result_rtt_ms(r);
   out[6] = j2kf_result_bandwidth(r);
   out[7] = static_cast<double>(j2kf_result_read_ahead(r));
+  out[8] = j2kf_result_layers(r);
+  out[9] = j2kf_result_levels_before(r);
+  out[10] = j2kf_result_levels_after(r);
 }
 
 }  // extern "C"

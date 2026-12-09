@@ -85,6 +85,14 @@ J2KF_API double j2kf_result_rtt_ms(const j2kf_result* r);
 J2KF_API double j2kf_result_bandwidth(const j2kf_result* r);
 J2KF_API uint64_t j2kf_result_read_ahead(const j2kf_result* r);
 J2KF_API const char* j2kf_result_switch_reason(const j2kf_result* r);
+/* The source file: its progression order ("LRCP" or "RLCP"), quality
+ * layers, and decomposition levels before and after the discard; and why
+ * the strategy was chosen. */
+J2KF_API const char* j2kf_result_progression(const j2kf_result* r);
+J2KF_API uint32_t j2kf_result_layers(const j2kf_result* r);
+J2KF_API uint32_t j2kf_result_levels_before(const j2kf_result* r);
+J2KF_API uint32_t j2kf_result_levels_after(const j2kf_result* r);
+J2KF_API const char* j2kf_result_reason(const j2kf_result* r);
 J2KF_API void j2kf_result_free(j2kf_result* r);
 
 /* Nonzero when j2kf_fetch_url is available (built with libcurl). */

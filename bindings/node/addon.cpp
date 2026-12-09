@@ -121,6 +121,11 @@ void complete(napi_env env, napi_status, void* data) {
     set_num(env, obj, "readAhead", static_cast<double>(j2kf_result_read_ahead(r)));
     set_str(env, obj, "strategy", j2kf_result_strategy(r));
     set_str(env, obj, "switchReason", j2kf_result_switch_reason(r));
+    set_str(env, obj, "progression", j2kf_result_progression(r));
+    set_num(env, obj, "layers", j2kf_result_layers(r));
+    set_num(env, obj, "levelsBefore", j2kf_result_levels_before(r));
+    set_num(env, obj, "levelsAfter", j2kf_result_levels_after(r));
+    set_str(env, obj, "reason", j2kf_result_reason(r));
     j2kf_result_free(r);
     napi_resolve_deferred(env, job->deferred, obj);
   }

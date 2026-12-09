@@ -31,6 +31,10 @@ for (const [name, discard, format] of cases) {
   const want = readFileSync(out);
   checks++;
   if (Buffer.compare(Buffer.from(r.data), want) !== 0) fail(`${name} d=${discard} ${format}: output differs from native`);
+  const order = name.startsWith('rlcp') ? 'RLCP' : 'LRCP';
+  if (r.progression !== order || r.levelsBefore - r.levelsAfter !== discard || !r.reason) {
+    fail(`${name}: ${r.progression}, levels ${r.levelsBefore} -> ${r.levelsAfter}, ${r.reason}`);
+  }
   if (r.requests !== calls.length) fail(`${name}: ${r.requests} requests reported, ${calls.length} made`);
 }
 // Errors come back as exceptions

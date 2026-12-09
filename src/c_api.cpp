@@ -173,6 +173,11 @@ double j2kf_result_rtt_ms(const j2kf_result* r) { return r ? r->r.info.rtt_ms : 
 double j2kf_result_bandwidth(const j2kf_result* r) { return r ? r->r.info.bandwidth : 0; }
 uint64_t j2kf_result_read_ahead(const j2kf_result* r) { return r ? r->r.info.read_ahead : 0; }
 const char* j2kf_result_switch_reason(const j2kf_result* r) { return r ? r->r.info.switch_reason.c_str() : ""; }
+const char* j2kf_result_progression(const j2kf_result* r) { return r ? r->r.info.progression.c_str() : ""; }
+uint32_t j2kf_result_layers(const j2kf_result* r) { return r ? r->r.info.layers : 0; }
+uint32_t j2kf_result_levels_before(const j2kf_result* r) { return r ? r->r.info.levels_before : 0; }
+uint32_t j2kf_result_levels_after(const j2kf_result* r) { return r ? r->r.info.levels_after : 0; }
+const char* j2kf_result_reason(const j2kf_result* r) { return r ? r->r.info.reason.c_str() : ""; }
 void j2kf_result_free(j2kf_result* r) { delete r; }
 
 int j2kf_has_http(void) {

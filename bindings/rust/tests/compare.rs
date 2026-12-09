@@ -112,6 +112,11 @@ fn identical_to_native() {
             let image = r.unwrap_or_else(|e| panic!("{} {}: {}", name, label, e));
             assert!(image.data == want, "{} d={} {:?} {}: differs from native", name, discard, format, label);
             assert!(image.width > 0 && image.height > 0);
+            let want_order = if name.starts_with("rlcp") { "RLCP" } else { "LRCP" };
+            assert_eq!(image.progression, want_order, "{} {}", name, label);
+            assert!(image.layers >= 1);
+            assert_eq!(image.levels_before - image.levels_after, discard);
+            assert!(!image.reason.is_empty());
             if label == "reader" {
                 assert_eq!(image.requests as usize, reader.calls, "{}: requests", name);
             }

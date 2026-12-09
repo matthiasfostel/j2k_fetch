@@ -72,6 +72,11 @@ extern "C" {
     pub fn j2kf_result_bandwidth(r: *const j2kf_result) -> f64;
     pub fn j2kf_result_read_ahead(r: *const j2kf_result) -> u64;
     pub fn j2kf_result_switch_reason(r: *const j2kf_result) -> *const c_char;
+    pub fn j2kf_result_progression(r: *const j2kf_result) -> *const c_char;
+    pub fn j2kf_result_layers(r: *const j2kf_result) -> u32;
+    pub fn j2kf_result_levels_before(r: *const j2kf_result) -> u32;
+    pub fn j2kf_result_levels_after(r: *const j2kf_result) -> u32;
+    pub fn j2kf_result_reason(r: *const j2kf_result) -> *const c_char;
     pub fn j2kf_result_free(r: *mut j2kf_result);
     pub fn j2kf_has_http() -> c_int;
     pub fn j2kf_version() -> *const c_char;

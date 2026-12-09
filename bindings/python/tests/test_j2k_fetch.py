@@ -75,6 +75,10 @@ class J2kFetchTest(unittest.TestCase):
                     image = run()
                     self.assertEqual(image.data, want)
                     self.assertGreater(image.width, 0)
+                    self.assertEqual(image.progression, "RLCP" if name.startswith("rlcp") else "LRCP")
+                    self.assertGreaterEqual(image.layers, 1)
+                    self.assertEqual(image.levels_before - image.levels_after, discard)
+                    self.assertTrue(image.reason)
                     if label == "reader":
                         self.assertEqual(image.requests, len(calls))
 
