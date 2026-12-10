@@ -20,6 +20,21 @@ opj_compress -i "$img" -o opj_lrcp_tiles_plt.j2k -p LRCP -r 40,20 -t 128,128 -PL
 opj_compress -i "$img" -o opj_rlcp_tp_r.j2k -p RLCP -r 40,20,10 -n 6 -TP R -TLM
 # An order that is refused
 opj_compress -i "$img" -o opj_rpcl.j2k -p RPCL -r 80 -n 4
+# lrcp_layers.j2k with the main header's COD repeated in the tile-part header
+# (refused by the packet walk; kept whole by unreduced_fallback)
+python3 - <<'PY'
+d = open('lrcp_layers.j2k', 'rb').read()
+i, cod = 2, None
+while True:
+    m, n = int.from_bytes(d[i:i + 2], 'big'), int.from_bytes(d[i + 2:i + 4], 'big')
+    if m == 0xFF52: cod = d[i:i + 2 + n]
+    if m == 0xFF90: break
+    i += 2 + n
+lsot, psot = int.from_bytes(d[i + 2:i + 4], 'big'), int.from_bytes(d[i + 6:i + 10], 'big')
+out = bytearray(d[:i + 2 + lsot]) + cod + d[i + 2 + lsot:]
+if psot: out[i + 6:i + 10] = (psot + len(cod)).to_bytes(4, 'big')
+open('tilepart_cod.j2k', 'wb').write(out)
+PY
 # Coding variants for the packet walk (OpenJPEG)
 opj_compress -i "$img" -o lrcp_allmodes.j2k -p LRCP -r 40,20,10 -n 6 -M 63
 opj_compress -i "$img" -o lrcp_sop_eph.j2k -p LRCP -r 40,20,10 -n 6 -SOP -EPH

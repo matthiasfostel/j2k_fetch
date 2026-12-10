@@ -53,6 +53,8 @@ j2kf::FetchOptions to_cpp(const j2kf_options* o) {
       throw std::invalid_argument("progression must be J2KF_PROGRESSION_INPUT, _LRCP or _RLCP");
     f.progression = static_cast<j2kf::OutputProgression>(o->progression);
   }
+  if (o->struct_size >= offsetof(j2kf_options, unreduced_fallback) + sizeof o->unreduced_fallback)
+    f.reduce.unreduced_fallback = o->unreduced_fallback != 0;
   return f;
 }
 
@@ -116,6 +118,7 @@ void j2kf_options_init(j2kf_options* o) {
   o->max_read_ahead = d.max_read_ahead;
   o->adaptive = d.adaptive ? 1 : 0;
   o->progression = J2KF_PROGRESSION_INPUT;
+  o->unreduced_fallback = 0;
 }
 
 j2kf_result* j2kf_fetch_url(const char* url, const j2kf_options* o, char* err, size_t err_len) {
@@ -184,6 +187,7 @@ const char* j2kf_result_progression(const j2kf_result* r) { return r ? r->r.info
 uint32_t j2kf_result_layers(const j2kf_result* r) { return r ? r->r.info.layers : 0; }
 uint32_t j2kf_result_levels_before(const j2kf_result* r) { return r ? r->r.info.levels_before : 0; }
 uint32_t j2kf_result_levels_after(const j2kf_result* r) { return r ? r->r.info.levels_after : 0; }
+int j2kf_result_reduced(const j2kf_result* r) { return r && r->r.info.reduced ? 1 : 0; }
 const char* j2kf_result_reason(const j2kf_result* r) { return r ? r->r.info.reason.c_str() : ""; }
 void j2kf_result_free(j2kf_result* r) { delete r; }
 

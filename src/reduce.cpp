@@ -163,14 +163,14 @@ std::vector<uint8_t> reduced_main_header(const CodestreamLayout& L, const Coding
           nxt = std::max<uint32_t>(1, nxsiz - nxto);
         } else {
           if ((xt & mask) || (xto & mask))
-            throw fetch_error("the tile width is not a multiple of 2^discard");
+            throw unsupported_error("the tile width is not a multiple of 2^discard");
           nxt = xt >> d;
         }
         if (L.tiles_y == 1) {
           nyt = std::max<uint32_t>(1, nysiz - nyto);
         } else {
           if ((yt & mask) || (yto & mask))
-            throw fetch_error("the tile height is not a multiple of 2^discard");
+            throw unsupported_error("the tile height is not a multiple of 2^discard");
           nyt = yt >> d;
         }
         put32(b, 4, nxsiz);
@@ -194,7 +194,7 @@ std::vector<uint8_t> reduced_main_header(const CodestreamLayout& L, const Coding
         continue;  // packet and tile-part lengths no longer apply
       case POC:
       case PPM:
-        throw fetch_error("POC and PPM are not supported");
+        throw unsupported_error("POC and PPM are not supported");
       default: break;
     }
     append16(out, seg.marker);
@@ -251,6 +251,7 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
     res.strategy = "walk";
   }
 
+  try {
   // Walk each tile and keep the packets of the wanted resolutions
   uint32_t out_w = 0, out_h = 0;
   std::vector<uint8_t> out = reduced_main_header(L, P, opt.discard, out_w, out_h);
@@ -353,8 +354,24 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
     out.insert(out.end(), data.begin(), data.end());
   }
   append16(out, 0xFFD9);
-
   res.codestream = std::move(out);
+  } catch (const unsupported_error& e) {
+    if (!opt.unreduced_fallback) throw;
+    // The whole codestream, as it is: the caller applies the discard level.
+    const uint64_t end = L.codestream_length ? L.codestream_offset + *L.codestream_length
+                                             : (res.source_size ? res.source_size : source.size().value_or(0));
+    if (end <= L.codestream_offset) throw fetch_error(std::string(e.what()) + "; and the file size is unknown");
+    cache.prefetch(0, end);
+    std::vector<uint8_t> whole;
+    if (!cache.get(L.codestream_offset, whole, end - L.codestream_offset)) throw fetch_error("the file is cut off");
+    res.codestream = std::move(whole);
+    res.reduced = false;
+    res.strategy = "whole_file_unreduced";
+    res.reason = e.what();
+    res.width = L.width;
+    res.height = L.height;
+    res.levels_after = res.levels_before;
+  }
   res.bytes_read = source.bytes;
   res.reads = source.reads;
   res.seconds_reading = source.seconds;

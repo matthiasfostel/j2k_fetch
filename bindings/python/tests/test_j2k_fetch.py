@@ -127,6 +127,18 @@ class J2kFetchTest(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "unknown option"):
             j2k_fetch.fetch_file(DATA / "rgba_lrcp.j2k", 1, bogus=1)
 
+    def test_unreduced_fallback_and_progression(self):
+        tp = DATA / "tilepart_cod.j2k"
+        with self.assertRaisesRegex(j2k_fetch.J2kFetchError, "tile-part"):
+            j2k_fetch.fetch_file(tp, 1)
+        image = j2k_fetch.fetch_file(tp, 1, unreduced_fallback=True, progression="rlcp")
+        self.assertFalse(image.reduced)
+        self.assertEqual(image.strategy, "whole_file_unreduced")
+        self.assertEqual(image.width, 256)
+        cod = image.data.find(b"\xff\x52")
+        self.assertEqual(image.data[cod + 5], 1)  # RLCP
+        self.assertTrue(j2k_fetch.fetch_file(DATA / "lrcp_layers.j2k", 1, unreduced_fallback=True).reduced)
+
 
 if __name__ == "__main__":
     unittest.main()

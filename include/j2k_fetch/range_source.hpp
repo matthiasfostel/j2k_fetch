@@ -14,6 +14,15 @@ class fetch_error : public std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// The codestream is valid (as far as the reduction can tell) but uses something the
+// reduction cannot handle: the packet walk's limits (see packet_walker.hpp), or packet
+// headers it reads differently than they were written. With
+// ReduceOptions::unreduced_fallback the whole codestream is returned instead.
+class unsupported_error : public fetch_error {
+ public:
+  using fetch_error::fetch_error;
+};
+
 class RangeSource {
  public:
   virtual ~RangeSource() = default;

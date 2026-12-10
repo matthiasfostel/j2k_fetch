@@ -107,6 +107,22 @@ async function main() {
       }
     }
 
+    // unreducedFallback: a file the reduction refuses comes back whole, at full size
+    {
+      const tp = path.join(dataDir, 'tilepart_cod.j2k');
+      await fetchImage(tp, { discard: 1, ...fixed }).then(
+        () => fail('tile-part COD: resolved without unreducedFallback'),
+        (e) => { if (!/tile-part/.test(e.message)) fail(`tile-part COD: ${e.message}`); });
+      const r = await fetchImage(tp, { discard: 1, unreducedFallback: true, progression: 'rlcp', ...fixed });
+      checks++;
+      if (r.reduced !== false || r.strategy !== 'whole_file_unreduced' || r.width !== 256 || r.levelsAfter !== r.levelsBefore) {
+        fail(`unreducedFallback: reduced ${r.reduced}, ${r.strategy}, ${r.width}, levels ${r.levelsBefore} -> ${r.levelsAfter}`);
+      }
+      const ok = await fetchImage(path.join(dataDir, 'lrcp_layers.j2k'), { discard: 1, unreducedFallback: true, ...fixed });
+      checks++;
+      if (ok.reduced !== true || ok.width !== 128) fail('unreducedFallback: a supported file is still reduced');
+    }
+
     // Errors reject the promise
     const rejects = async (label, p, re) => {
       try {

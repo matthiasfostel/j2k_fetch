@@ -52,7 +52,23 @@ type Options struct {
 	WholeFileBelow    uint64 // download files up to this size whole
 	MinDiscardForWalk uint32 // below this discard level, download the whole file
 	MaxWalkRequests   uint32 // fetch the rest of a tile after this many walk requests
+	// Progression order of the HTJ2K output: ProgressionInput (the input's), ProgressionLRCP
+	// or ProgressionRLCP (resolutions first)
+	Progression Progression
+	// When the reduction can't handle the file (tile-part COD/COC/POC/PPT, PPM, POC, an order
+	// other than LRCP / RLCP, ...), return it whole, at full size, instead of failing
+	// (Image.Reduced is then false)
+	UnreducedFallback bool
 }
+
+// Progression is the progression order of the HTJ2K output.
+type Progression int32
+
+const (
+	ProgressionInput Progression = -1
+	ProgressionLRCP  Progression = 0
+	ProgressionRLCP  Progression = 1
+)
 
 func cDefaults() C.j2kf_options {
 	var o C.j2kf_options
@@ -68,7 +84,8 @@ func DefaultOptions() Options {
 		Threads: uint32(o.threads), WholeFile: o.force_whole_file != 0, Adaptive: o.adaptive != 0,
 		ReadAhead: uint64(o.read_ahead), MaxReadAhead: uint64(o.max_read_ahead), FirstRead: uint64(o.first_read),
 		WholeFileBelow: uint64(o.whole_file_below), MinDiscardForWalk: uint32(o.min_discard_for_walk),
-		MaxWalkRequests: uint32(o.max_walk_requests),
+		MaxWalkRequests: uint32(o.max_walk_requests), Progression: Progression(o.progression),
+		UnreducedFallback: o.unreduced_fallback != 0,
 	}
 }
 
@@ -100,6 +117,8 @@ func (opt Options) c() C.j2kf_options {
 	o.whole_file_below = C.uint64_t(opt.WholeFileBelow)
 	o.min_discard_for_walk = C.uint32_t(opt.MinDiscardForWalk)
 	o.max_walk_requests = C.uint32_t(opt.MaxWalkRequests)
+	o.progression = C.int32_t(opt.Progression)
+	o.unreduced_fallback = b32(opt.UnreducedFallback)
 	return o
 }
 
@@ -111,7 +130,8 @@ type Image struct {
 	SourceSize   uint64 // size of the source file
 	BytesRead    uint64 // bytes downloaded (or read)
 	Requests     uint32
-	Strategy     string  // "whole_file", "walk" or "walk+rest"
+	Strategy     string  // "whole_file", "walk", "walk+rest" or "whole_file_unreduced"
+	Reduced      bool    // false: UnreducedFallback returned the whole file at full size
 	RTTMillis    float64 // the link the walk measured (0 when not measured)
 	Bandwidth    float64 // bytes per second (0 when not measured)
 	ReadAhead    uint64  // the last read-ahead
@@ -151,7 +171,7 @@ func finish(r *C.j2kf_result, err []byte) (*Image, error) {
 		ReadAhead: uint64(C.j2kf_result_read_ahead(r)), SwitchReason: C.GoString(C.j2kf_result_switch_reason(r)),
 		Progression: C.GoString(C.j2kf_result_progression(r)), Layers: uint32(C.j2kf_result_layers(r)),
 		LevelsBefore: uint32(C.j2kf_result_levels_before(r)), LevelsAfter: uint32(C.j2kf_result_levels_after(r)),
-		Reason: C.GoString(C.j2kf_result_reason(r)),
+		Reason: C.GoString(C.j2kf_result_reason(r)), Reduced: C.j2kf_result_reduced(r) != 0,
 	}
 	if size := C.j2kf_result_size(r); size > 0 {
 		img.Data = C.GoBytes(unsafe.Pointer(C.j2kf_result_data(r)), C.int(size))

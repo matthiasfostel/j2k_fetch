@@ -83,6 +83,7 @@ build/j2k_fetch <url or file> -d 2 -o out.jph   # the same in a JPH file
 build/j2k_fetch <url or file> -d 2 -o out.j2k --part1   # the reduced Part 1 codestream
 build/j2k_fetch <url> -d 3 --json               # transfer stats for scripts
 build/j2k_fetch <url or file> -d 2 -o out.j2c --order rlcp   # HTJ2K in RLCP order
+build/j2k_fetch <url or file> -d 2 -o out.j2c --unreduced-fallback   # files it can't reduce: whole, full size
 ```
 
 First it builds a Part 1 codestream with `d` fewer decomposition levels. Its
@@ -217,7 +218,7 @@ const r = await fetchImage('http://cdn.example/texture?id=...', { discard: 2 });
 
 The source can also be a file path, a `file:` URL or a `Buffer`. Options are
 the C options in camelCase (`discard`, `format: 'htj2k' | 'jph' | 'part1'`,
-`keepLayers`, `progression: 'input' | 'lrcp' | 'rlcp'`, `wholeFile`, `adaptive`, `readAhead`, ...), and errors reject
+`keepLayers`, `progression: 'input' | 'lrcp' | 'rlcp'`, `wholeFile`, `unreducedFallback`, `adaptive`, `readAhead`, ...), and errors reject
 the promise. The addon uses Node-API 8, so one build runs on Node 16 and later
 and on Electron without rebuilding against Electron's headers.
 `J2K_FETCH_ADDON` points `index.js` at another copy of the `.node` file.

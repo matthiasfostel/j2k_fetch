@@ -66,6 +66,7 @@ void read_options(napi_env env, napi_value obj, j2kf_options& o) {
   if (get_number(env, obj, "threads", &d)) o.threads = static_cast<uint32_t>(d);
   if (get_number(env, obj, "progression", &d)) o.progression = static_cast<int32_t>(d);
   if (get_number(env, obj, "wholeFile", &d)) o.force_whole_file = static_cast<uint32_t>(d);
+  if (get_number(env, obj, "unreducedFallback", &d)) o.unreduced_fallback = static_cast<uint32_t>(d);
   if (get_number(env, obj, "adaptive", &d)) o.adaptive = static_cast<uint32_t>(d);
   if (get_number(env, obj, "readAhead", &d)) o.read_ahead = static_cast<uint64_t>(d);
   if (get_number(env, obj, "maxReadAhead", &d)) o.max_read_ahead = static_cast<uint64_t>(d);
@@ -127,6 +128,9 @@ void complete(napi_env env, napi_status, void* data) {
     set_num(env, obj, "levelsBefore", j2kf_result_levels_before(r));
     set_num(env, obj, "levelsAfter", j2kf_result_levels_after(r));
     set_str(env, obj, "reason", j2kf_result_reason(r));
+    napi_value reduced;
+    napi_get_boolean(env, j2kf_result_reduced(r) != 0, &reduced);
+    napi_set_named_property(env, obj, "reduced", reduced);
     j2kf_result_free(r);
     napi_resolve_deferred(env, job->deferred, obj);
   }

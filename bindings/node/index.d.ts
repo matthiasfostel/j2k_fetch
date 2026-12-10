@@ -14,6 +14,13 @@ export interface FetchOptions {
   /** Transcoder threads; 0 = all hardware threads. Default 1. */
   threads?: number;
   wholeFile?: boolean;
+  /**
+   * When the reduction can't handle the file (tile-part COD/COC/POC/PPT, PPM, POC, an
+   * order other than LRCP / RLCP, ...), fetch it whole and return it at full size
+   * instead of rejecting: `reduced` is then false, and the caller applies the discard
+   * level itself. Default false.
+   */
+  unreducedFallback?: boolean;
   adaptive?: boolean;
   readAhead?: number;
   maxReadAhead?: number;
@@ -30,8 +37,13 @@ export interface FetchResult {
   sourceSize: number;
   bytesRead: number;
   requests: number;
-  /** 'whole_file', 'walk' or 'walk+rest' */
+  /** 'whole_file', 'walk', 'walk+rest', or 'whole_file_unreduced' (unreducedFallback) */
   strategy: string;
+  /**
+   * False when unreducedFallback returned the whole file at full size: width, height
+   * and levelsAfter are then the full image's, and `reason` says why it wasn't reduced.
+   */
+  reduced: boolean;
   switchReason: string;
   /** Progression order of the source: 'LRCP' or 'RLCP' */
   progression: string;

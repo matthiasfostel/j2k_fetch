@@ -7,6 +7,10 @@ pub const J2KF_FORMAT_HTJ2K: u32 = 0;
 pub const J2KF_FORMAT_JPH: u32 = 1;
 pub const J2KF_FORMAT_PART1: u32 = 2;
 
+pub const J2KF_PROGRESSION_INPUT: i32 = -1;
+pub const J2KF_PROGRESSION_LRCP: i32 = 0;
+pub const J2KF_PROGRESSION_RLCP: i32 = 1;
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct j2kf_options {
@@ -23,6 +27,8 @@ pub struct j2kf_options {
     pub max_walk_requests: u32,
     pub max_read_ahead: u64,
     pub adaptive: u32,
+    pub progression: i32,
+    pub unreduced_fallback: u32,
 }
 
 #[repr(C)]
@@ -77,6 +83,7 @@ extern "C" {
     pub fn j2kf_result_levels_before(r: *const j2kf_result) -> u32;
     pub fn j2kf_result_levels_after(r: *const j2kf_result) -> u32;
     pub fn j2kf_result_reason(r: *const j2kf_result) -> *const c_char;
+    pub fn j2kf_result_reduced(r: *const j2kf_result) -> c_int;
     pub fn j2kf_result_free(r: *mut j2kf_result);
     pub fn j2kf_has_http() -> c_int;
     pub fn j2kf_version() -> *const c_char;

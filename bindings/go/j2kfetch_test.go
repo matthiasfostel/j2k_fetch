@@ -193,6 +193,22 @@ type panickingReader struct{}
 func (panickingReader) ReadAt([]byte, int64) (int, error) { panic("boom") }
 func (panickingReader) Size() int64                       { return -1 }
 
+func TestUnreducedFallback(t *testing.T) {
+	o := Discard(1)
+	if _, err := FetchFile(data("tilepart_cod.j2k"), o); err == nil || !strings.Contains(err.Error(), "tile-part") {
+		t.Errorf("tile-part COD without the fallback: %v", err)
+	}
+	o.UnreducedFallback = true
+	o.Progression = ProgressionRLCP
+	img, err := FetchFile(data("tilepart_cod.j2k"), o)
+	if err != nil || img.Reduced || img.Strategy != "whole_file_unreduced" || img.Width != 256 {
+		t.Errorf("tile-part COD with the fallback: %v %+v", err, img)
+	}
+	if img, err := FetchFile(data("lrcp_layers.j2k"), o); err != nil || !img.Reduced || img.Width != 128 {
+		t.Errorf("a supported file is still reduced: %v", err)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	base := startServer(t)
 	o := Discard(1)

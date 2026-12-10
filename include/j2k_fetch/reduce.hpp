@@ -40,6 +40,12 @@ struct ReduceOptions {
   unsigned max_walk_requests = 64;
   // Always fetch the whole file (for testing and comparison).
   bool force_whole_file = false;
+  // When the file uses something the reduction cannot handle (unsupported_error:
+  // tile-part COD/COC/POC/PPT, PPM, POC, a progression other than LRCP / RLCP, ...),
+  // fetch the whole file and return its codestream as it is, at full size, instead
+  // of failing: ReduceResult::reduced is then false, and the caller applies the
+  // discard level itself (e.g. when decoding). Off by default.
+  bool unreduced_fallback = false;
 };
 
 struct ReduceResult {
@@ -64,6 +70,10 @@ struct ReduceResult {
   double bandwidth = 0;        // estimated bytes per second (adaptive)
   uint64_t read_ahead = 0;     // the last read-ahead used
   std::string switch_reason;   // why the walk fetched the rest, if it did
+  // False when unreduced_fallback returned the whole codestream at full size (then
+  // width, height and levels_after are the full image's, and strategy is
+  // "whole_file_unreduced" with the reduction's error in reason).
+  bool reduced = true;
 };
 
 // Throws fetch_error when the source cannot be read, is not JPEG 2000, or
