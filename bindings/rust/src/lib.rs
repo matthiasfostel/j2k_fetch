@@ -31,6 +31,17 @@ pub enum Format {
     Part1,
 }
 
+/// Progression order of the HTJ2K output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Progression {
+    /// The order of the input
+    #[default]
+    Input,
+    Lrcp,
+    /// Resolutions first
+    Rlcp,
+}
+
 /// Fetch options. `Options::default()` gives the library's defaults at
 /// discard 0; [`Options::discard`] sets the level.
 #[derive(Clone, Debug)]
@@ -57,6 +68,12 @@ pub struct Options {
     pub min_discard_for_walk: u32,
     /// Fetch the rest of a tile after this many walk requests
     pub max_walk_requests: u32,
+    /// HTJ2K: progression order of the output
+    pub progression: Progression,
+    /// When the reduction can't handle the file (tile-part COD/COC/POC/PPT, PPM, POC,
+    /// an order other than LRCP / RLCP, ...), return it whole, at full size, instead of
+    /// failing; [`Image::reduced`] is then false
+    pub unreduced_fallback: bool,
 }
 
 impl Default for Options {
@@ -80,6 +97,8 @@ impl Default for Options {
             whole_file_below: o.whole_file_below,
             min_discard_for_walk: o.min_discard_for_walk,
             max_walk_requests: o.max_walk_requests,
+            progression: Progression::Input,
+            unreduced_fallback: o.unreduced_fallback != 0,
         }
     }
 }
@@ -112,6 +131,12 @@ impl Options {
         o.whole_file_below = self.whole_file_below;
         o.min_discard_for_walk = self.min_discard_for_walk;
         o.max_walk_requests = self.max_walk_requests;
+        o.progression = match self.progression {
+            Progression::Input => sys::J2KF_PROGRESSION_INPUT,
+            Progression::Lrcp => sys::J2KF_PROGRESSION_LRCP,
+            Progression::Rlcp => sys::J2KF_PROGRESSION_RLCP,
+        };
+        o.unreduced_fallback = self.unreduced_fallback as u32;
         o
     }
 }
@@ -128,8 +153,11 @@ pub struct Image {
     /// Bytes downloaded (or read)
     pub bytes_read: u64,
     pub requests: u32,
-    /// "whole_file", "walk" or "walk+rest"
+    /// "whole_file", "walk", "walk+rest", or "whole_file_unreduced" (unreduced_fallback)
     pub strategy: String,
+    /// False when [`Options::unreduced_fallback`] returned the whole file at full size
+    /// (width, height and levels_after are then the full image's; reason says why)
+    pub reduced: bool,
     /// The link the walk measured (0 when not measured)
     pub rtt_ms: f64,
     /// Bytes per second (0 when not measured)
@@ -198,6 +226,7 @@ fn finish(r: *mut sys::j2kf_result, err: &[u8]) -> Result<Image> {
             bytes_read: sys::j2kf_result_bytes_read(r),
             requests: sys::j2kf_result_requests(r),
             strategy: c_str(sys::j2kf_result_strategy(r)),
+            reduced: sys::j2kf_result_reduced(r) != 0,
             rtt_ms: sys::j2kf_result_rtt_ms(r),
             bandwidth: sys::j2kf_result_bandwidth(r),
             read_ahead: sys::j2kf_result_read_ahead(r),

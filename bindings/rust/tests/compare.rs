@@ -168,6 +168,19 @@ impl RangeRead for PanickingReader {
 }
 
 #[test]
+fn unreduced_fallback() {
+    let mut o = Options::discard(1);
+    let e = fetch_file(data("tilepart_cod.j2k"), &o).expect_err("should fail").to_string();
+    assert!(e.contains("tile-part"), "{}", e);
+    o.unreduced_fallback = true;
+    o.progression = j2k_fetch::Progression::Rlcp;
+    let image = fetch_file(data("tilepart_cod.j2k"), &o).expect("fallback");
+    assert!(!image.reduced && image.strategy == "whole_file_unreduced" && image.width == 256);
+    let ok = fetch_file(data("lrcp_layers.j2k"), &o).expect("reduced");
+    assert!(ok.reduced && ok.width == 128);
+}
+
+#[test]
 fn errors() {
     let server = Server::start();
     let o = Options::discard(1);
