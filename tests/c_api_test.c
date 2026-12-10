@@ -113,6 +113,7 @@ int main(int argc, char** argv) {
   o.format = J2KF_FORMAT_HTJ2K;
   o.force_whole_file = 0;
   CHECK(o.progression == J2KF_PROGRESSION_INPUT);
+  CHECK(o.unreduced_fallback == 0);
   r = j2kf_fetch_memory(m.data, m.size, &o, err, sizeof err);
   CHECK(r != NULL && cod_progression(j2kf_result_data(r), j2kf_result_size(r)) == J2KF_PROGRESSION_LRCP);
   j2kf_result_free(r);
@@ -125,6 +126,33 @@ int main(int argc, char** argv) {
   CHECK(j2kf_fetch_memory(m.data, m.size, &o, err, sizeof err) == NULL);
   CHECK(strstr(err, "progression") != NULL);
   o.progression = J2KF_PROGRESSION_INPUT;
+
+  /* unreduced_fallback: a COD in the tile-part header is refused, or kept whole */
+  {
+    char tp[1024];
+    snprintf(tp, sizeof tp, "%s/tilepart_cod.j2k", argv[1]);
+    j2kf_options f;
+    j2kf_options_init(&f);
+    f.discard = 1;
+    CHECK(j2kf_fetch_file(tp, &f, err, sizeof err) == NULL);
+    CHECK(strstr(err, "tile-part") != NULL);
+    f.unreduced_fallback = 1;
+    f.progression = J2KF_PROGRESSION_RLCP;
+    j2kf_result* u = j2kf_fetch_file(tp, &f, err, sizeof err);
+    CHECK(u != NULL);
+    if (u) {
+      CHECK(j2kf_result_reduced(u) == 0);
+      CHECK(strcmp(j2kf_result_strategy(u), "whole_file_unreduced") == 0);
+      CHECK(j2kf_result_width(u) == 256 && j2kf_result_levels_after(u) == j2kf_result_levels_before(u));
+      CHECK(is_htj2k(j2kf_result_data(u), j2kf_result_size(u)));
+      CHECK(cod_progression(j2kf_result_data(u), j2kf_result_size(u)) == J2KF_PROGRESSION_RLCP);
+      j2kf_result_free(u);
+    }
+    /* a file the reduction handles is reduced as usual */
+    j2kf_result* n = j2kf_fetch_file(path, &f, err, sizeof err);
+    CHECK(n != NULL && j2kf_result_reduced(n) == 1 && j2kf_result_width(n) == 256);
+    if (n) j2kf_result_free(n);
+  }
 
   /* JPH */
   o.format = J2KF_FORMAT_JPH;

@@ -40,6 +40,7 @@ const char* kUsage =
     "  --order lrcp|rlcp      HTJ2K: progression order of the output (default: the input's)\n"
     "  --threads N            transcoder threads, 0 = all (default 1)\n"
     "  --whole                always fetch the whole file\n"
+    "  --unreduced-fallback   if the reduction can't handle the file, output it whole, at full size\n"
     "  --read-ahead BYTES     smallest read while walking headers (default 4096)\n"
     "  --max-read-ahead BYTES largest (default 262144)\n"
     "  --fixed                no adaptive read-ahead or time-based switch\n"
@@ -105,6 +106,8 @@ int main(int argc, char** argv) {
       threads = static_cast<unsigned>(number());
     } else if (a == "--whole") {
       opt.force_whole_file = true;
+    } else if (a == "--unreduced-fallback") {
+      opt.unreduced_fallback = true;
     } else if (a == "--read-ahead") {
       opt.read_ahead = number();
     } else if (a == "--max-read-ahead") {
@@ -192,7 +195,8 @@ int main(int argc, char** argv) {
       std::cout << "{\"input\": " << json_str(input) << ", \"discard\": " << r.discard << ", \"width\": " << r.width
                 << ", \"height\": " << r.height << ", \"levels_before\": " << r.levels_before
                 << ", \"levels_after\": " << r.levels_after << ", \"progression\": " << json_str(r.progression)
-                << ", \"layers\": " << r.layers << ", \"strategy\": " << json_str(r.strategy)
+                << ", \"layers\": " << r.layers << ", \"reduced\": " << (r.reduced ? "true" : "false")
+                << ", \"strategy\": " << json_str(r.strategy)
                 << ", \"reason\": " << json_str(r.reason) << ", \"source_size\": " << r.source_size
                 << ", \"bytes_read\": " << r.bytes_read << ", \"requests\": " << r.reads
                 << ", \"rtt_ms\": " << r.rtt_ms << ", \"bandwidth\": " << r.bandwidth

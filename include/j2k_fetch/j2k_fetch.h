@@ -53,6 +53,10 @@ typedef struct j2kf_options {
   uint64_t max_read_ahead;
   uint32_t adaptive; /* nonzero: size reads and switch strategy from measured timings */
   int32_t progression; /* J2KF_PROGRESSION_*: order of the HTJ2K output (default: the input's) */
+  /* nonzero: when the reduction can't handle the file (tile-part COD/COC/POC/PPT, PPM,
+   * POC, an order other than LRCP/RLCP, ...), fetch it whole and return it at full
+   * size instead of failing; j2kf_result_reduced is then 0. Default 0. */
+  uint32_t unreduced_fallback;
 } j2kf_options;
 
 /* Fills `o` with the defaults. */
@@ -82,7 +86,7 @@ J2KF_API uint32_t j2kf_result_height(const j2kf_result* r);
 J2KF_API uint64_t j2kf_result_source_size(const j2kf_result* r);
 J2KF_API uint64_t j2kf_result_bytes_read(const j2kf_result* r);
 J2KF_API uint32_t j2kf_result_requests(const j2kf_result* r);
-/* "whole_file", "walk" or "walk+rest" */
+/* "whole_file", "walk", "walk+rest", or "whole_file_unreduced" (unreduced_fallback) */
 J2KF_API const char* j2kf_result_strategy(const j2kf_result* r);
 /* The link the walk measured (0 when not measured), the last read-ahead, and
  * why the walk fetched the rest of a tile, if it did ("" otherwise). */
@@ -98,6 +102,10 @@ J2KF_API uint32_t j2kf_result_layers(const j2kf_result* r);
 J2KF_API uint32_t j2kf_result_levels_before(const j2kf_result* r);
 J2KF_API uint32_t j2kf_result_levels_after(const j2kf_result* r);
 J2KF_API const char* j2kf_result_reason(const j2kf_result* r);
+/* 1 when the discard level was applied; 0 when unreduced_fallback returned the
+ * whole codestream at full size (width, height and levels_after are then the full
+ * image's, and the reason is why the reduction failed). */
+J2KF_API int j2kf_result_reduced(const j2kf_result* r);
 J2KF_API void j2kf_result_free(j2kf_result* r);
 
 /* Nonzero when j2kf_fetch_url is available (built with libcurl). */

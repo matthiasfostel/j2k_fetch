@@ -113,7 +113,7 @@ class HeaderBits {
   HeaderBits(TileStream& s, uint64_t pos) : s_(s), pos_(pos) {}
   int bit() {
     if (left_ == 0) {
-      if (pos_ >= s_.size()) throw fetch_error("a packet header runs past the end of the tile data");
+      if (pos_ >= s_.size()) throw unsupported_error("a packet header runs past the end of the tile data");
       cur_ = s_.byte(pos_++);
       left_ = prev_ff_ ? 7 : 8;
       prev_ff_ = cur_ == 0xFF;
@@ -170,7 +170,7 @@ const TileStream::Segment& TileStream::find(uint64_t pos) {
       return s;
     }
   }
-  throw fetch_error("position " + std::to_string(pos) + " is past the tile data");
+  throw unsupported_error("position " + std::to_string(pos) + " is past the tile data");
 }
 
 uint8_t TileStream::byte(uint64_t pos) {
@@ -220,15 +220,15 @@ struct TileWalker::Impl {
 
   Impl(ByteCache& cache, const CodestreamLayout& L, const CodingParams& P, uint16_t tile)
       : stream(cache, L, tile), params(P) {
-    if (L.has_ppm) throw fetch_error("packed packet headers (PPM) are not supported");
+    if (L.has_ppm) throw unsupported_error("packed packet headers (PPM) are not supported");
     for (const auto& tp : L.tile_parts)
       if (tp.tile == tile && (tp.has_ppt || tp.has_cod || tp.has_coc || tp.has_poc))
-        throw fetch_error("tile-part headers with PPT, COD, COC or POC are not supported");
-    if (L.has_poc) throw fetch_error("progression order changes (POC) are not supported");
+        throw unsupported_error("tile-part headers with PPT, COD, COC or POC are not supported");
+    if (L.has_poc) throw unsupported_error("progression order changes (POC) are not supported");
     if (P.progression != Progression::LRCP && P.progression != Progression::RLCP)
-      throw fetch_error(to_string(P.progression) + " is not supported: only LRCP and RLCP");
+      throw unsupported_error(to_string(P.progression) + " is not supported: only LRCP and RLCP");
     for (const auto& c : P.components)
-      if (c.style & CBLK_HT) throw fetch_error("the HT block coder is not supported by the packet walk yet");
+      if (c.style & CBLK_HT) throw unsupported_error("the HT block coder is not supported by the packet walk yet");
 
     // Tile bounds on the reference grid (B.3)
     const uint32_t p = tile % L.tiles_x, q = tile / L.tiles_x;
@@ -349,7 +349,7 @@ struct TileWalker::Impl {
     out.component = ci;
     out.precinct = pr;
     out.offset = pos;
-    if (pos >= stream.size()) throw fetch_error("the tile data ends before packet " + std::to_string(index - 1));
+    if (pos >= stream.size()) throw unsupported_error("the tile data ends before packet " + std::to_string(index - 1));
 
     uint64_t p = pos;
     // SOP
@@ -376,7 +376,7 @@ struct TileWalker::Impl {
             if (first) {
               uint32_t t = 1;
               while (!band.zero_bitplanes.decode(bits, x, y, t)) {
-                if (++t > 80) throw fetch_error("a damaged packet header (zero bit-planes)");
+                if (++t > 80) throw unsupported_error("a damaged packet header (zero bit-planes)");
               }
               cb.included = true;
             }
@@ -397,7 +397,7 @@ struct TileWalker::Impl {
             }
             // Lblock
             while (bits.bit()) {
-              if (++cb.lblock > 32) throw fetch_error("a damaged packet header (Lblock)");
+              if (++cb.lblock > 32) throw unsupported_error("a damaged packet header (Lblock)");
             }
             // Lengths of the codeword segments
             if (cb.segs.empty() || cb.segs.back().passes == cb.segs.back().max_passes) {
@@ -409,7 +409,7 @@ struct TileWalker::Impl {
               CodeBlock::Seg& s = cb.segs.back();
               const uint32_t take = std::min(s.max_passes - s.passes, n);
               const int nbits = static_cast<int>(cb.lblock) + floor_log2(take);
-              if (nbits > 32) throw fetch_error("a damaged packet header (length)");
+              if (nbits > 32) throw unsupported_error("a damaged packet header (length)");
               body += bits.bits(nbits);
               s.passes += take;
               n -= take;
@@ -424,14 +424,14 @@ struct TileWalker::Impl {
     // EPH
     if (params.eph) {
       if (p + 2 > stream.size() || stream.byte(p) != 0xFF || stream.byte(p + 1) != 0x92)
-        throw fetch_error("EPH marker missing after a packet header");
+        throw unsupported_error("EPH marker missing after a packet header");
       p += 2;
     }
     out.header_length = static_cast<uint32_t>(p - pos);
     out.body_length = body;
     pos = p + body;
     if (pos > stream.size())
-      throw fetch_error("a packet runs past the end of the tile data (damaged header or unsupported coding)");
+      throw unsupported_error("a packet runs past the end of the tile data (damaged header or unsupported coding)");
     return true;
   }
 };

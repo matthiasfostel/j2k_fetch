@@ -1,5 +1,6 @@
 // Checks the packet walker against the packet lengths that PLT marker
 // segments record, and the reduction's choice of strategy.
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -216,6 +217,47 @@ int main(int argc, char** argv) {
   CHECK(reduce_throws("opj_rpcl.j2k", 1));       // RPCL
   CHECK(reduce_throws("lrcp_tiles_ht.jph", 1));  // HT block coder
   CHECK(reduce_throws("lrcp_layers.j2k", 6));    // more than the 5 levels
+  CHECK(reduce_throws("tilepart_cod.j2k", 1));   // a COD in the tile-part header
+
+  // unreduced_fallback: the files the reduction refuses come back whole, at full size
+  for (const char* name : {"opj_rpcl.j2k", "tilepart_cod.j2k", "lrcp_tiles_ht.jph"}) {
+    ReduceOptions o;
+    o.discard = 1;
+    o.unreduced_fallback = true;
+    const ReduceResult r = reduce(name, o);
+    std::FILE* f = std::fopen((dir + "/" + name).c_str(), "rb");
+    std::vector<uint8_t> file;
+    for (int c; (c = std::fgetc(f)) != EOF;) file.push_back(static_cast<uint8_t>(c));
+    std::fclose(f);
+    // the codestream itself (a JPH file's starts after its boxes)
+    const bool inside = r.codestream.size() <= file.size() &&
+                        std::search(file.begin(), file.end(), r.codestream.begin(), r.codestream.end()) != file.end();
+    CHECK(!r.reduced);
+    CHECK(r.strategy == "whole_file_unreduced");
+    CHECK(!r.reason.empty());
+    CHECK(inside && r.codestream.size() > 100 && r.codestream[0] == 0xFF && r.codestream[1] == 0x4F);
+    CHECK(r.width == 256 && r.height == 256 && r.levels_after == r.levels_before);
+  }
+  {  // a file the reduction handles is reduced as before, fallback or not
+    ReduceOptions o;
+    o.discard = 1;
+    o.unreduced_fallback = true;
+    const ReduceResult r = reduce("lrcp_layers.j2k", o);
+    CHECK(r.reduced && r.width == 128 && r.strategy != "whole_file_unreduced");
+  }
+  // a discard level past the file's levels still fails, fallback or not
+  {
+    bool threw = false;
+    try {
+      ReduceOptions o;
+      o.discard = 6;
+      o.unreduced_fallback = true;
+      reduce("lrcp_layers.j2k", o);
+    } catch (const fetch_error&) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
 
   if (failures)
     std::fprintf(stderr, "%d check(s) failed\n", failures);
