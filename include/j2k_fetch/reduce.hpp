@@ -62,8 +62,9 @@ struct ReduceOptions {
   // For a file that matches the ladder: drop the top ceil(discard / 2)
   // layers (at least one layer stays). Each layer of the ladder is four times
   // the bytes of the one below, as each discard level is a quarter of the
-  // pixels, and on a 2048x2048 test this kept the result within 44-51 dB
-  // (PSNR) of the exact one at every level. Other files keep every layer.
+  // pixels, and on 2048x2048 tests this kept the result within 44-51 dB
+  // (RGB) and 39-47 dB (RGBA) PSNR of the exact one at every level. Other
+  // files keep every layer.
   bool approximate = false;
 };
 

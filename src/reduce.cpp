@@ -220,6 +220,13 @@ std::vector<uint64_t> layer_ladder(uint32_t width, uint32_t height, uint32_t com
   return t;
 }
 
+namespace {
+// Layer l of the ladder adds less than a quarter of what layer l-1 added.
+bool is_sliver(const std::vector<uint64_t>& t, unsigned l) {
+  return l >= 2 && l < t.size() && (t[l] - t[l - 1]) * 4 < t[l - 1] - t[l - 2];
+}
+}  // namespace
+
 ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
   CountingSource source(raw_source);
   ByteCache cache(source, std::max<uint64_t>(opt.read_ahead, 512));
@@ -341,27 +348,37 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
     // The ladder: the layers below the last one kept end by their totals, so
     // one read takes them all. The last is walked, after a read sized from the
     // share of wanted bytes in the layers before it.
+    //
+    // When the last layer kept is a sliver (the ladder's last total just
+    // above the one before, as with 2048x2048 RGBA: 2048000, then 2097152),
+    // reading the layers below it would read nearly the whole file: then the
+    // read stops a layer earlier, and the walk goes on through both.
     const unsigned top = kept - 1u;
+    unsigned walk_from = top;  // the first layer walked; the ones below are read at once
+    if (use_ladder && top >= 2 && is_sliver(ladder, top)) walk_from = top - 1;
     std::vector<uint64_t> layer_bytes(kept, 0), wanted_bytes(kept, 0);
     uint64_t next_pos = 0;  // in the tile stream: where the next packet starts
-    if (use_ladder && any_needed && top >= 1) {
-      const uint64_t to = std::min(L.codestream_offset + ladder[top - 1], res.source_size);
+    if (use_ladder && any_needed && walk_from >= 1) {
+      const uint64_t to = std::min(L.codestream_offset + ladder[walk_from - 1], res.source_size);
       cache.prefetch(0, to);
     }
 
     for (size_t i = 0; any_needed && i <= last_needed; ++i) {
-      if (use_ladder && top >= 1 && walker.layer_of(i) == top && (i == 0 || walker.layer_of(i - 1) != top)) {
+      if (use_ladder && walk_from >= 1 && walker.layer_of(i) == walk_from &&
+          (i == 0 || walker.layer_of(i - 1) != walk_from)) {
         auto share = [&](unsigned l) {
           return layer_bytes[l] ? double(wanted_bytes[l]) / double(layer_bytes[l]) : 1.0;
         };
         // The share falls from layer to layer, by about as much as over the
         // two before, and on a 2048x2048 test by 3x or more into the file's
-        // last layer.
+        // last full-size layer.
         // A guess that's short costs a request more; one that's long, bytes.
-        const double f1 = share(top - 1);
-        double f = top + 1u == P.layers ? f1 * 0.3 : f1;
-        if (top >= 2 && share(top - 2) > 0) f = std::min(f, f1 * f1 / share(top - 2));
-        const double est = f * double(ladder[top] - ladder[top - 1]) * 1.25 +
+        const unsigned w = walk_from;
+        const bool last_big = w + 1u == P.layers || (w + 2u == P.layers && is_sliver(ladder, w + 1));
+        const double f1 = share(w - 1);
+        double f = last_big ? f1 * 0.3 : f1;
+        if (w >= 2 && share(w - 2) > 0) f = std::min(f, f1 * f1 / share(w - 2));
+        const double est = f * double(ladder[w] - ladder[w - 1]) * 1.25 +
                            double(std::max<uint64_t>(opt.read_ahead, 512));
         stream.prefetch(next_pos, std::min<uint64_t>(static_cast<uint64_t>(est), stream.size() - next_pos));
       }

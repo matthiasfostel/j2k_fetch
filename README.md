@@ -128,15 +128,20 @@ The Second Life viewer encodes uploaded textures with Kakadu and asks for
 fixed layer sizes ([llimagej2ckdu.cpp](https://github.com/secondlife/viewer/blob/main/indra/llkdu/llimagej2ckdu.cpp)):
 the codestream is 600 bytes after layer 0, 2000 after layer 1, then four times
 more after each layer until `width * height * components / 8` (a 2048x2048
-RGB texture: 600, 2000, 8000, 32000, 128000, 512000, 1572864 bytes; reversible
-textures add one last layer with no limit). When a file has as many layers
+RGB texture: 600, 2000, 8000, 32000, 128000, 512000, 1572864 bytes, 7 layers;
+2048x2048 RGBA: ..., 512000, 2048000, 2097152, 8 layers; reversible textures add
+one last layer with no limit). When a file has as many layers
 as that rule gives for its size, and its length fits the last total,
 `j2k_fetch` knows where every layer ends before it reads it:
 
 - **Exact (default):** it reads every layer below the last one in one request,
   walks them in memory, then reads the start of the last layer, sized from the
   share of wanted bytes in the layers before. The output is the same as the
-  walk's. `--no-ladder` turns this off.
+  walk's. `--no-ladder` turns this off. When the last layer is a sliver (2048000
+  to 2097152 for 2048x2048 RGBA, 512000 to 524288 for 1024x1024 RGBA), the
+  one read stops a layer earlier and the walk goes through the last two: the
+  sliver can only be found by walking every packet header of the layer
+  before it, so these files cost about what the walk costs.
 - **Approximate (`--approximate`):** it also drops the top `ceil(d / 2)`
   layers, as the viewer does when it reads a prefix of the file. The image is
   slightly less sharp than the full file's at that size.
@@ -152,6 +157,11 @@ with 1 MB/s:
 | 3 (256 px) | 16 req, 0.75 s / 1.56 s | 3 req, 0.63 s / 1.16 s | 3 req, 0.16 s / 0.68 s (46.4 dB) |
 | 4 (128 px) | 12 req, 0.64 s / 1.78 s | 3 req, 0.60 s / 1.12 s | 3 req, 0.13 s / 0.65 s (51.3 dB) |
 | 5 (64 px) | 10 req, 0.58 s / 1.37 s | 3 req, 0.60 s / 1.12 s | 1 req, 0.04 s / 0.22 s (48.2 dB) |
+
+On a 2048x2048 RGBA test file (8 layers), exact takes 7-13 requests and about
+the walk's time; approximate takes 3-7 requests and 0.12-0.94 s (25 ms round
+trips), at 39-47 dB against exact (the same bytes cover four components, so
+dropping layers costs more there).
 
 A file whose layers end elsewhere costs more requests, never a wrong image:
 the walk reads whatever the planned reads missed. Without SOP markers a

@@ -61,3 +61,11 @@ if [ -n "$img512" ]; then
   open_htj2k_enc -i "$img512" -o sl_ladder_512.j2k Cmodes=0 Corder=LRCP Clevels=5 \
     -rate 0.018311,0.061035,0.24414,0.97656,3.0
 fi
+# The same for RGBA 256x256 (600, 2000, 8000, 32000, 32768: the last layer is a
+# sliver), with OpenJPEG from 256x256x4 raw bytes as a fourth argument (the tests
+# used the photo with a checkerboard alpha); -r is 256*256*4 / bytes.
+rgba256=${4:-}
+if [ -n "$rgba256" ]; then
+  opj_compress -i "$rgba256" -F 256,256,4,8,u -o sl_ladder_rgba_256.j2k -p LRCP -I -n 6 \
+    -r 436.9,131.07,32.768,8.192,8
+fi

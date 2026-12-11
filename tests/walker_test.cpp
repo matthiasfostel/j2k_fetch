@@ -217,6 +217,10 @@ int main(int argc, char** argv) {
   // The Second Life viewer's layer sizes
   CHECK((layer_ladder(2048, 2048, 3, false) ==
          std::vector<uint64_t>{600, 2000, 8000, 32000, 128000, 512000, 1572864}));
+  CHECK((layer_ladder(2048, 2048, 4, false) ==
+         std::vector<uint64_t>{600, 2000, 8000, 32000, 128000, 512000, 2048000, 2097152}));
+  CHECK((layer_ladder(1024, 1024, 4, false) ==
+         std::vector<uint64_t>{600, 2000, 8000, 32000, 128000, 512000, 524288}));
   CHECK((layer_ladder(512, 512, 3, false) == std::vector<uint64_t>{600, 2000, 8000, 32000, 98304}));
   CHECK((layer_ladder(128, 128, 4, false) == std::vector<uint64_t>{600, 2000, 8000, 8192}));
   CHECK((layer_ladder(64, 64, 3, true) == std::vector<uint64_t>{600, 1536, 0}));
@@ -244,6 +248,22 @@ int main(int argc, char** argv) {
       CHECK(r.codestream == w.codestream);
       CHECK(r.layers_kept == 5 && cod_layers(r.codestream) == 5);
       CHECK(r.reads <= 4 && r.reads <= w.reads);
+    }
+  }
+  {  // RGBA, 256x256: the last layer (32000 -> 32768) is a sliver
+    for (unsigned d = 1; d <= 3; ++d) {
+      ReduceOptions o;
+      o.discard = d;
+      o.whole_file_below = 0;
+      o.adaptive = false;
+      const ReduceResult r = reduce("sl_ladder_rgba_256.j2k", o);
+      o.use_layer_ladder = false;
+      const ReduceResult w = reduce("sl_ladder_rgba_256.j2k", o);
+      CHECK(r.layer_ladder && r.strategy == "ladder" && r.codestream == w.codestream);
+      CHECK(r.reads <= w.reads && r.bytes_read <= w.bytes_read);
+      o.use_layer_ladder = true;
+      o.approximate = true;
+      CHECK(reduce("sl_ladder_rgba_256.j2k", o).layers_kept == 5 - (d + 1) / 2);
     }
   }
   {  // approximate: the top ceil(d / 2) layers go, in at most three reads
