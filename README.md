@@ -84,6 +84,8 @@ build/j2k_fetch <url or file> -d 2 -o out.j2k --part1   # the reduced Part 1 cod
 build/j2k_fetch <url> -d 3 --json               # transfer stats for scripts
 build/j2k_fetch <url or file> -d 2 -o out.j2c --order rlcp   # HTJ2K in RLCP order
 build/j2k_fetch <url or file> -d 2 -o out.j2c --unreduced-fallback   # files it can't reduce: whole, full size
+build/j2k_fetch <url or file> -d 3 -o out.j2c --approximate   # Second Life textures: drop the top layers
+build/j2k_fetch <url or file> -d 2 -o out.j2c --max-layers 4  # any file: keep at most 4 quality layers
 ```
 
 First it builds a Part 1 codestream with `d` fewer decomposition levels. Its
@@ -103,6 +105,7 @@ against OpenJPEG's own reduce, pixel for pixel. How the bytes are fetched:
 - **LRCP with several layers:** the packets needed are spread through every
   layer. Without PLT a packet's length is only in its header, so the walk
   decodes each header, keeps the packets needed and skips the others.
+- **LRCP with the Second Life layer sizes** (strategy `ladder`): see below.
 
 The walk adapts to the link. It times every read, fits a round-trip time and
 a bandwidth to them, and reads ahead about what the link carries in one round
@@ -118,6 +121,42 @@ Measured on the asset CDN (2048x2048, seven-layer LRCP, 1.5 MB; warm cache,
 link the adaptive walk takes 0.75 s at discard 2 and 0.7 s at discard 4; with
 200 ms round trips, as on a cold cache, it switches to the rest after a few
 requests (2.7 s, where the fixed 4 KB walk took 7 s on the real CDN).
+
+### Quality layers: the Second Life layer sizes
+
+The Second Life viewer encodes uploaded textures with Kakadu and asks for
+fixed layer sizes ([llimagej2ckdu.cpp](https://github.com/secondlife/viewer/blob/main/indra/llkdu/llimagej2ckdu.cpp)):
+the codestream is 600 bytes after layer 0, 2000 after layer 1, then four times
+more after each layer until `width * height * components / 8` (a 2048x2048
+RGB texture: 600, 2000, 8000, 32000, 128000, 512000, 1572864 bytes; reversible
+textures add one last layer with no limit). When a file has as many layers
+as that rule gives for its size, and its length fits the last total,
+`j2k_fetch` knows where every layer ends before it reads it:
+
+- **Exact (default):** it reads every layer below the last one in one request,
+  walks them in memory, then reads the start of the last layer, sized from the
+  share of wanted bytes in the layers before. The output is the same as the
+  walk's. `--no-ladder` turns this off.
+- **Approximate (`--approximate`):** it also drops the top `ceil(d / 2)`
+  layers, as the viewer does when it reads a prefix of the file. The image is
+  slightly less sharp than the full file's at that size.
+- **`--max-layers N`** keeps at most N layers of any file.
+
+On a 2048x2048 test file with these layer sizes, in a simulation of a link
+with 1 MB/s:
+
+| Discard | Walk (25 ms / 200 ms round trips) | Exact ladder | Approximate (PSNR vs exact) |
+|---|---|---|---|
+| 1 (1024 px) | 36 req, 1.60 s / 4.75 s | 3 req, 0.89 s / 1.41 s | 3 req, 0.64 s / 1.17 s (43.9 dB) |
+| 2 (512 px) | 30 req, 1.18 s / 3.83 s | 3 req, 0.72 s / 1.24 s | 3 req, 0.44 s / 0.97 s (49.9 dB) |
+| 3 (256 px) | 16 req, 0.75 s / 1.56 s | 3 req, 0.63 s / 1.16 s | 3 req, 0.16 s / 0.68 s (46.4 dB) |
+| 4 (128 px) | 12 req, 0.64 s / 1.78 s | 3 req, 0.60 s / 1.12 s | 3 req, 0.13 s / 0.65 s (51.3 dB) |
+| 5 (64 px) | 10 req, 0.58 s / 1.37 s | 3 req, 0.60 s / 1.12 s | 1 req, 0.04 s / 0.22 s (48.2 dB) |
+
+A file whose layers end elsewhere costs more requests, never a wrong image:
+the walk reads whatever the planned reads missed. Without SOP markers a
+layer's start can't be found by guessing (nearly every byte offset parses as
+valid packet headers), so the exact mode reads the layers before the last.
 
 The walk handles the Part 1 block coder with every code-block style (BYPASS,
 TERMALL, RESET, ...), SOP/EPH, user precincts, tiles and tile-parts, image and
@@ -218,7 +257,7 @@ const r = await fetchImage('http://cdn.example/texture?id=...', { discard: 2 });
 
 The source can also be a file path, a `file:` URL or a `Buffer`. Options are
 the C options in camelCase (`discard`, `format: 'htj2k' | 'jph' | 'part1'`,
-`keepLayers`, `progression: 'input' | 'lrcp' | 'rlcp'`, `wholeFile`, `unreducedFallback`, `adaptive`, `readAhead`, ...), and errors reject
+`keepLayers`, `progression: 'input' | 'lrcp' | 'rlcp'`, `wholeFile`, `unreducedFallback`, `approximate`, `maxLayers`, `adaptive`, `readAhead`, ...), and errors reject
 the promise. The addon uses Node-API 8, so one build runs on Node 16 and later
 and on Electron without rebuilding against Electron's headers.
 `J2K_FETCH_ADDON` points `index.js` at another copy of the `.node` file.
@@ -292,7 +331,7 @@ image = await j2k_fetch.fetch_async(url, discard=2, format="jph")
 The calls release the GIL, so threads fetch several images at once.
 `fetch_with(read, discard, size=...)` fetches through your own
 `read(offset, length)`; options are keyword arguments (`whole_file`,
-`adaptive`, `read_ahead`, ...); errors raise `J2kFetchError`. Its tests run in
+`approximate`, `max_layers`, `adaptive`, `read_ahead`, ...); errors raise `J2kFetchError`. Its tests run in
 ctest.
 
 ## Go

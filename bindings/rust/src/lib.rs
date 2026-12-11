@@ -74,6 +74,14 @@ pub struct Options {
     /// an order other than LRCP / RLCP, ...), return it whole, at full size, instead of
     /// failing; [`Image::reduced`] is then false
     pub unreduced_fallback: bool,
+    /// When the file's layers have the sizes the Second Life viewer gives them, read
+    /// the layers below the last one in one request (default true; same output)
+    pub use_layer_ladder: bool,
+    /// Keep at most this many quality layers (0: all; fewer bytes, lower quality)
+    pub max_layers: u32,
+    /// For a file with the Second Life layer sizes, drop the top ceil(discard / 2)
+    /// layers (fewer bytes, slightly lower quality than a full decode)
+    pub approximate: bool,
 }
 
 impl Default for Options {
@@ -99,6 +107,9 @@ impl Default for Options {
             max_walk_requests: o.max_walk_requests,
             progression: Progression::Input,
             unreduced_fallback: o.unreduced_fallback != 0,
+            use_layer_ladder: o.use_layer_ladder != 0,
+            max_layers: o.max_layers,
+            approximate: o.approximate != 0,
         }
     }
 }
@@ -137,6 +148,9 @@ impl Options {
             Progression::Rlcp => sys::J2KF_PROGRESSION_RLCP,
         };
         o.unreduced_fallback = self.unreduced_fallback as u32;
+        o.use_layer_ladder = self.use_layer_ladder as u32;
+        o.max_layers = self.max_layers;
+        o.approximate = self.approximate as u32;
         o
     }
 }
@@ -153,7 +167,8 @@ pub struct Image {
     /// Bytes downloaded (or read)
     pub bytes_read: u64,
     pub requests: u32,
-    /// "whole_file", "walk", "walk+rest", or "whole_file_unreduced" (unreduced_fallback)
+    /// "whole_file", "walk", "ladder", "walk+rest", "ladder+rest", or "whole_file_unreduced"
+    /// (unreduced_fallback)
     pub strategy: String,
     /// False when [`Options::unreduced_fallback`] returned the whole file at full size
     /// (width, height and levels_after are then the full image's; reason says why)
@@ -175,6 +190,11 @@ pub struct Image {
     pub levels_after: u32,
     /// Why the strategy was chosen
     pub reason: String,
+    /// Quality layers in the output (fewer than `layers` when max_layers or
+    /// approximate dropped some)
+    pub layers_kept: u32,
+    /// The source had the Second Life viewer's layer sizes
+    pub layer_ladder: bool,
 }
 
 /// An error from the library: an HTTP or read failure, a file it cannot
@@ -236,6 +256,8 @@ fn finish(r: *mut sys::j2kf_result, err: &[u8]) -> Result<Image> {
             levels_before: sys::j2kf_result_levels_before(r),
             levels_after: sys::j2kf_result_levels_after(r),
             reason: c_str(sys::j2kf_result_reason(r)),
+            layers_kept: sys::j2kf_result_layers_kept(r),
+            layer_ladder: sys::j2kf_result_layer_ladder(r) != 0,
         };
         sys::j2kf_result_free(r);
         Ok(image)

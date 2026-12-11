@@ -47,7 +47,7 @@ class Image:
     source_size: int     # size of the source file
     bytes_read: int      # bytes downloaded (or read)
     requests: int
-    strategy: str        # "whole_file", "walk", "walk+rest" or "whole_file_unreduced"
+    strategy: str        # "whole_file", "walk", "ladder", "walk+rest", "ladder+rest", "whole_file_unreduced"
     rtt_ms: float        # the link the walk measured (0 when not measured)
     bandwidth: float     # bytes per second (0 when not measured)
     read_ahead: int      # the last read-ahead
@@ -58,6 +58,8 @@ class Image:
     levels_after: int    # decomposition levels in the output
     reason: str          # why the strategy was chosen
     reduced: bool = True  # False: unreduced_fallback returned the whole file at full size
+    layers_kept: int = 0  # quality layers in the output (fewer when max_layers or approximate dropped some)
+    layer_ladder: bool = False  # the source had the Second Life viewer's layer sizes
 
 
 class _Options(ctypes.Structure):
@@ -77,6 +79,9 @@ class _Options(ctypes.Structure):
         ("adaptive", ctypes.c_uint32),
         ("progression", ctypes.c_int32),
         ("unreduced_fallback", ctypes.c_uint32),
+        ("use_layer_ladder", ctypes.c_uint32),
+        ("max_layers", ctypes.c_uint32),
+        ("approximate", ctypes.c_uint32),
     ]
 
 
@@ -132,7 +137,8 @@ for name, restype in (("data", ctypes.c_void_p), ("size", ctypes.c_size_t), ("wi
                       ("switch_reason", ctypes.c_char_p), ("progression", ctypes.c_char_p),
                       ("layers", ctypes.c_uint32), ("levels_before", ctypes.c_uint32),
                       ("levels_after", ctypes.c_uint32), ("reason", ctypes.c_char_p),
-                      ("reduced", ctypes.c_int)):
+                      ("reduced", ctypes.c_int), ("layers_kept", ctypes.c_uint32),
+                      ("layer_ladder", ctypes.c_int)):
     f = getattr(_lib, "j2kf_result_" + name)
     f.argtypes = [_Result]
     f.restype = restype
@@ -148,6 +154,7 @@ _OPTION_NAMES = {
     "first_read": "first_read", "whole_file_below": "whole_file_below",
     "min_discard_for_walk": "min_discard_for_walk", "max_walk_requests": "max_walk_requests",
     "progression": "progression", "unreduced_fallback": "unreduced_fallback",
+    "use_layer_ladder": "use_layer_ladder", "max_layers": "max_layers", "approximate": "approximate",
 }
 _PROGRESSIONS = {"input": -1, "lrcp": 0, "rlcp": 1}
 
@@ -192,6 +199,8 @@ def _finish(r, err) -> Image:
             levels_after=_lib.j2kf_result_levels_after(r),
             reason=(_lib.j2kf_result_reason(r) or b"").decode(),
             reduced=bool(_lib.j2kf_result_reduced(r)),
+            layers_kept=_lib.j2kf_result_layers_kept(r),
+            layer_ladder=bool(_lib.j2kf_result_layer_ladder(r)),
         )
     finally:
         _lib.j2kf_result_free(r)
@@ -203,7 +212,7 @@ def fetch_url(url: str, discard: int = 0, format: Union[int, str] = Format.HTJ2K
     Options: keep_layers, threads, whole_file, adaptive, read_ahead,
     max_read_ahead, first_read, whole_file_below, min_discard_for_walk,
     max_walk_requests, progression ('input', 'lrcp', 'rlcp'),
-    unreduced_fallback."""
+    unreduced_fallback, use_layer_ladder, max_layers, approximate."""
     o = _options(discard, format, options)
     err = ctypes.create_string_buffer(_ERR_LEN)
     return _finish(_lib.j2kf_fetch_url(url.encode(), ctypes.byref(o), err, _ERR_LEN), err)

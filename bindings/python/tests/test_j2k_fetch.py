@@ -139,6 +139,20 @@ class J2kFetchTest(unittest.TestCase):
         self.assertEqual(image.data[cod + 5], 1)  # RLCP
         self.assertTrue(j2k_fetch.fetch_file(DATA / "lrcp_layers.j2k", 1, unreduced_fallback=True).reduced)
 
+    def test_layer_ladder(self):
+        sl = DATA / "sl_ladder_512.j2k"
+        exact = j2k_fetch.fetch_file(sl, 2, "part1", whole_file_below=0)
+        self.assertTrue(exact.layer_ladder)
+        self.assertEqual(exact.strategy, "ladder")
+        self.assertEqual(exact.layers_kept, 5)
+        walked = j2k_fetch.fetch_file(sl, 2, "part1", whole_file_below=0, use_layer_ladder=False)
+        self.assertEqual(walked.strategy, "walk")
+        self.assertEqual(walked.data, exact.data)
+        approx = j2k_fetch.fetch_file(sl, 2, "part1", whole_file_below=0, approximate=True)
+        self.assertEqual(approx.layers_kept, 4)
+        self.assertLess(approx.bytes_read, exact.bytes_read)
+        self.assertEqual(j2k_fetch.fetch_file(sl, 2, max_layers=2).layers_kept, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

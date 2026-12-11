@@ -57,6 +57,14 @@ typedef struct j2kf_options {
    * POC, an order other than LRCP/RLCP, ...), fetch it whole and return it at full
    * size instead of failing; j2kf_result_reduced is then 0. Default 0. */
   uint32_t unreduced_fallback;
+  /* Quality layers. use_layer_ladder (default 1): when the file's layers have the
+   * sizes the Second Life viewer gives them, read the layers below the last one in
+   * one request; the output is the same. max_layers: keep at most this many layers
+   * (0 = all; fewer bytes, lower quality). approximate: for a file with those sizes,
+   * drop the top ceil(discard / 2) layers (fewer bytes, slightly lower quality). */
+  uint32_t use_layer_ladder;
+  uint32_t max_layers;
+  uint32_t approximate;
 } j2kf_options;
 
 /* Fills `o` with the defaults. */
@@ -86,7 +94,8 @@ J2KF_API uint32_t j2kf_result_height(const j2kf_result* r);
 J2KF_API uint64_t j2kf_result_source_size(const j2kf_result* r);
 J2KF_API uint64_t j2kf_result_bytes_read(const j2kf_result* r);
 J2KF_API uint32_t j2kf_result_requests(const j2kf_result* r);
-/* "whole_file", "walk", "walk+rest", or "whole_file_unreduced" (unreduced_fallback) */
+/* "whole_file", "walk", "ladder", "walk+rest", "ladder+rest", or "whole_file_unreduced"
+ * (unreduced_fallback) */
 J2KF_API const char* j2kf_result_strategy(const j2kf_result* r);
 /* The link the walk measured (0 when not measured), the last read-ahead, and
  * why the walk fetched the rest of a tile, if it did ("" otherwise). */
@@ -106,6 +115,10 @@ J2KF_API const char* j2kf_result_reason(const j2kf_result* r);
  * whole codestream at full size (width, height and levels_after are then the full
  * image's, and the reason is why the reduction failed). */
 J2KF_API int j2kf_result_reduced(const j2kf_result* r);
+/* The quality layers in the output (fewer than j2kf_result_layers when max_layers
+ * or approximate dropped some), and 1 when the file had the Second Life layer sizes. */
+J2KF_API uint32_t j2kf_result_layers_kept(const j2kf_result* r);
+J2KF_API int j2kf_result_layer_ladder(const j2kf_result* r);
 J2KF_API void j2kf_result_free(j2kf_result* r);
 
 /* Nonzero when j2kf_fetch_url is available (built with libcurl). */

@@ -28,6 +28,18 @@ export interface FetchOptions {
   wholeFileBelow?: number;
   minDiscardForWalk?: number;
   maxWalkRequests?: number;
+  /**
+   * When the file's layers have the sizes the Second Life viewer gives them, read the
+   * layers below the last one in one request. The output is the same. Default true.
+   */
+  useLayerLadder?: boolean;
+  /** Keep at most this many quality layers (0: all; fewer bytes, lower quality). */
+  maxLayers?: number;
+  /**
+   * For a file with the Second Life layer sizes, drop the top ceil(discard / 2) layers
+   * (fewer bytes, slightly lower quality than a full decode). Default false.
+   */
+  approximate?: boolean;
 }
 
 export interface FetchResult {
@@ -37,7 +49,7 @@ export interface FetchResult {
   sourceSize: number;
   bytesRead: number;
   requests: number;
-  /** 'whole_file', 'walk', 'walk+rest', or 'whole_file_unreduced' (unreducedFallback) */
+  /** 'whole_file', 'walk', 'ladder', 'walk+rest', 'ladder+rest', or 'whole_file_unreduced' (unreducedFallback) */
   strategy: string;
   /**
    * False when unreducedFallback returned the whole file at full size: width, height
@@ -49,6 +61,10 @@ export interface FetchResult {
   progression: string;
   /** Quality layers in the source */
   layers: number;
+  /** Quality layers in the output (fewer when maxLayers or approximate dropped some) */
+  layersKept: number;
+  /** The source had the Second Life viewer's layer sizes */
+  layerLadder: boolean;
   /** Decomposition levels in the source, and in the output */
   levelsBefore: number;
   levelsAfter: number;

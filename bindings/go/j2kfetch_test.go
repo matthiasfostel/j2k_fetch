@@ -209,6 +209,32 @@ func TestUnreducedFallback(t *testing.T) {
 	}
 }
 
+func TestLayerLadder(t *testing.T) {
+	o := Discard(2)
+	o.Format = Part1
+	o.WholeFileBelow = 0
+	exact, err := FetchFile(data("sl_ladder_512.j2k"), o)
+	if err != nil || !exact.LayerLadder || exact.Strategy != "ladder" || exact.LayersKept != 5 {
+		t.Fatalf("ladder: %v %+v", err, exact)
+	}
+	o.UseLayerLadder = false
+	walked, err := FetchFile(data("sl_ladder_512.j2k"), o)
+	if err != nil || walked.Strategy != "walk" || !bytes.Equal(walked.Data, exact.Data) {
+		t.Errorf("walk: %v %s", err, walked.Strategy)
+	}
+	o.UseLayerLadder = true
+	o.Approximate = true
+	approx, err := FetchFile(data("sl_ladder_512.j2k"), o)
+	if err != nil || approx.LayersKept != 4 || approx.BytesRead >= exact.BytesRead {
+		t.Errorf("approximate: %v %+v", err, approx)
+	}
+	o.Approximate = false
+	o.MaxLayers = 2
+	if img, err := FetchFile(data("sl_ladder_512.j2k"), o); err != nil || img.LayersKept != 2 {
+		t.Errorf("MaxLayers: %v", err)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	base := startServer(t)
 	o := Discard(1)

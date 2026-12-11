@@ -89,7 +89,7 @@ export async function fetchImage(source, options = {}) {
   readers.set(handle, reader);
   const errLen = 512;
   const err = M._malloc(errLen);
-  const nums = M._malloc(11 * 8);
+  const nums = M._malloc(13 * 8);
   M.j2kfLastError = '';
   try {
     const format = typeof options.format === 'string' ? Format[options.format] : (options.format ?? Format.htj2k);
@@ -99,6 +99,8 @@ export async function fetchImage(source, options = {}) {
       options.adaptive === undefined ? -1 : options.adaptive ? 1 : 0,
       options.readAhead ?? 0, options.maxReadAhead ?? 0, options.firstRead ?? 0,
       options.wholeFileBelow ?? -1, options.minDiscardForWalk ?? -1, options.maxWalkRequests ?? 0,
+      options.useLayerLadder === undefined ? -1 : options.useLayerLadder ? 1 : 0,
+      options.maxLayers ?? 0, options.approximate ? 1 : 0,
       err, errLen);
     if (!r) {
       const msg = M.UTF8ToString(err);
@@ -106,7 +108,7 @@ export async function fetchImage(source, options = {}) {
     }
     try {
       M._j2kf_wasm_result_numbers(r, nums);
-      const n = M.HEAPF64.subarray(nums >> 3, (nums >> 3) + 11);
+      const n = M.HEAPF64.subarray(nums >> 3, (nums >> 3) + 13);
       const ptr = M._j2kf_result_data(r);
       const size = M._j2kf_result_size(r);
       return {
@@ -114,7 +116,7 @@ export async function fetchImage(source, options = {}) {
         width: n[0], height: n[1], sourceSize: n[2], bytesRead: n[3], requests: n[4],
         rttMs: n[5], bandwidth: n[6], readAhead: n[7],
         progression: M.UTF8ToString(M._j2kf_result_progression(r)),
-        layers: n[8], levelsBefore: n[9], levelsAfter: n[10],
+        layers: n[8], levelsBefore: n[9], levelsAfter: n[10], layersKept: n[11], layerLadder: n[12] === 1,
         strategy: M.UTF8ToString(M._j2kf_result_strategy(r)),
         reason: M.UTF8ToString(M._j2kf_result_reason(r)),
         switchReason: M.UTF8ToString(M._j2kf_result_switch_reason(r)),

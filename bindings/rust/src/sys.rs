@@ -29,6 +29,9 @@ pub struct j2kf_options {
     pub adaptive: u32,
     pub progression: i32,
     pub unreduced_fallback: u32,
+    pub use_layer_ladder: u32,
+    pub max_layers: u32,
+    pub approximate: u32,
 }
 
 #[repr(C)]
@@ -84,6 +87,8 @@ extern "C" {
     pub fn j2kf_result_levels_after(r: *const j2kf_result) -> u32;
     pub fn j2kf_result_reason(r: *const j2kf_result) -> *const c_char;
     pub fn j2kf_result_reduced(r: *const j2kf_result) -> c_int;
+    pub fn j2kf_result_layers_kept(r: *const j2kf_result) -> u32;
+    pub fn j2kf_result_layer_ladder(r: *const j2kf_result) -> c_int;
     pub fn j2kf_result_free(r: *mut j2kf_result);
     pub fn j2kf_has_http() -> c_int;
     pub fn j2kf_version() -> *const c_char;

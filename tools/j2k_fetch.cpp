@@ -41,6 +41,10 @@ const char* kUsage =
     "  --threads N            transcoder threads, 0 = all (default 1)\n"
     "  --whole                always fetch the whole file\n"
     "  --unreduced-fallback   if the reduction can't handle the file, output it whole, at full size\n"
+    "  --approximate          drop the top quality layers of a file with the Second Life layer sizes\n"
+    "                         (fewer bytes, slightly lower quality than a full decode)\n"
+    "  --max-layers N         keep at most N quality layers (fewer bytes, lower quality)\n"
+    "  --no-ladder            don't plan reads from the Second Life layer sizes\n"
     "  --read-ahead BYTES     smallest read while walking headers (default 4096)\n"
     "  --max-read-ahead BYTES largest (default 262144)\n"
     "  --fixed                no adaptive read-ahead or time-based switch\n"
@@ -108,6 +112,12 @@ int main(int argc, char** argv) {
       opt.force_whole_file = true;
     } else if (a == "--unreduced-fallback") {
       opt.unreduced_fallback = true;
+    } else if (a == "--approximate") {
+      opt.approximate = true;
+    } else if (a == "--max-layers") {
+      opt.max_layers = static_cast<unsigned>(number());
+    } else if (a == "--no-ladder") {
+      opt.use_layer_ladder = false;
     } else if (a == "--read-ahead") {
       opt.read_ahead = number();
     } else if (a == "--max-read-ahead") {
@@ -195,7 +205,8 @@ int main(int argc, char** argv) {
       std::cout << "{\"input\": " << json_str(input) << ", \"discard\": " << r.discard << ", \"width\": " << r.width
                 << ", \"height\": " << r.height << ", \"levels_before\": " << r.levels_before
                 << ", \"levels_after\": " << r.levels_after << ", \"progression\": " << json_str(r.progression)
-                << ", \"layers\": " << r.layers << ", \"reduced\": " << (r.reduced ? "true" : "false")
+                << ", \"layers\": " << r.layers << ", \"layers_kept\": " << r.layers_kept
+                << ", \"layer_ladder\": " << (r.layer_ladder ? "true" : "false") << ", \"reduced\": " << (r.reduced ? "true" : "false")
                 << ", \"strategy\": " << json_str(r.strategy)
                 << ", \"reason\": " << json_str(r.reason) << ", \"source_size\": " << r.source_size
                 << ", \"bytes_read\": " << r.bytes_read << ", \"requests\": " << r.reads
@@ -207,7 +218,9 @@ int main(int argc, char** argv) {
     } else {
       std::cout << input << "\n"
                 << "  discard " << r.discard << ": " << r.width << " x " << r.height << " (" << r.levels_before
-                << " -> " << r.levels_after << " levels), " << r.progression << ", " << r.layers << " layer(s)\n"
+                << " -> " << r.levels_after << " levels), " << r.progression << ", " << r.layers << " layer(s)"
+                << (r.layers_kept < r.layers ? ", kept " + std::to_string(r.layers_kept) : std::string())
+                << (r.layer_ladder ? ", Second Life layer sizes" : "") << "\n"
                 << "  strategy " << r.strategy << ": " << r.reason << "\n"
                 << "  read " << r.bytes_read << " of " << r.source_size << " bytes in " << r.reads << " request(s), "
                 << secs * 1000 << " ms\n"

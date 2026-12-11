@@ -37,6 +37,24 @@ for (const [name, discard, format] of cases) {
   }
   if (r.requests !== calls.length) fail(`${name}: ${r.requests} requests reported, ${calls.length} made`);
 }
+// The Second Life layer sizes: the same output as the walk; approximate and maxLayers
+{
+  const reader = bufferReader(readFileSync(join(dataDir, 'sl_ladder_512.j2k')));
+  const o = { discard: 2, format: 'part1', wholeFileBelow: 0 };
+  const exact = await fetchImage(reader, o);
+  const walked = await fetchImage(reader, { ...o, useLayerLadder: false });
+  const approx = await fetchImage(reader, { ...o, approximate: true });
+  const two = await fetchImage(reader, { ...o, maxLayers: 2 });
+  checks++;
+  if (!exact.layerLadder || exact.strategy !== 'ladder' || exact.layersKept !== 5) {
+    fail(`ladder: ${exact.layerLadder} ${exact.strategy} ${exact.layersKept}`);
+  }
+  if (walked.layerLadder || Buffer.compare(Buffer.from(walked.data), Buffer.from(exact.data)) !== 0) {
+    fail('ladder: output differs from the walk');
+  }
+  if (approx.layersKept !== 4 || approx.bytesRead >= exact.bytesRead) fail(`approximate: ${approx.layersKept}`);
+  if (two.layersKept !== 2) fail(`maxLayers: ${two.layersKept}`);
+}
 // Errors come back as exceptions
 try {
   await fetchImage(bufferReader(new Uint8Array(100)), { discard: 1 });

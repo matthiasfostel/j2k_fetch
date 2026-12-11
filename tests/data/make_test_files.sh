@@ -54,3 +54,10 @@ rgba=${3:-}
 if [ -n "$rgba" ]; then
   opj_compress -i "$rgba" -F 128,128,4,8,u -o rgba_lrcp.j2k -p LRCP -n 6 -r 30,10,4
 fi
+# The Second Life viewer's layer sizes (Kakadu, see layer_ladder()): 512x512 RGB
+# gives 600, 2000, 8000, 32000 and 98304 bytes; OpenHTJ2K's -rate is in bits per
+# pixel (bytes * 8 / 262144). The tests used the astronaut photo with noise.
+if [ -n "$img512" ]; then
+  open_htj2k_enc -i "$img512" -o sl_ladder_512.j2k Cmodes=0 Corder=LRCP Clevels=5 \
+    -rate 0.018311,0.061035,0.24414,0.97656,3.0
+fi

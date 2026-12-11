@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "j2k_fetch/byte_cache.hpp"
 #include "j2k_fetch/codestream_layout.hpp"
@@ -213,6 +214,72 @@ int main(int argc, char** argv) {
     CHECK(r.switch_reason.find("predicted") != std::string::npos);
     CHECK(r.reads <= 8);
   }
+  // The Second Life viewer's layer sizes
+  CHECK((layer_ladder(2048, 2048, 3, false) ==
+         std::vector<uint64_t>{600, 2000, 8000, 32000, 128000, 512000, 1572864}));
+  CHECK((layer_ladder(512, 512, 3, false) == std::vector<uint64_t>{600, 2000, 8000, 32000, 98304}));
+  CHECK((layer_ladder(128, 128, 4, false) == std::vector<uint64_t>{600, 2000, 8000, 8192}));
+  CHECK((layer_ladder(64, 64, 3, true) == std::vector<uint64_t>{600, 1536, 0}));
+  CHECK((layer_ladder(16, 16, 3, true) == std::vector<uint64_t>{600}));
+  // The layers' COD field of a reduced codestream
+  auto cod_layers = [](const std::vector<uint8_t>& cs) {
+    for (size_t i = 2; i + 8 < cs.size();) {
+      const unsigned m = cs[i] << 8 | cs[i + 1], len = cs[i + 2] << 8 | cs[i + 3];
+      if (m == 0xFF52) return unsigned(cs[i + 6] << 8 | cs[i + 7]);
+      i += 2 + len;
+    }
+    return 0u;
+  };
+  {  // A file with those sizes (512x512, 5 layers): the same output in fewer reads
+    for (unsigned d = 1; d <= 4; ++d) {
+      ReduceOptions o;
+      o.discard = d;
+      o.whole_file_below = 0;
+      o.adaptive = false;
+      const ReduceResult r = reduce("sl_ladder_512.j2k", o);
+      o.use_layer_ladder = false;
+      const ReduceResult w = reduce("sl_ladder_512.j2k", o);
+      CHECK(r.layer_ladder && !w.layer_ladder);
+      CHECK(r.strategy == "ladder" && w.strategy == "walk");
+      CHECK(r.codestream == w.codestream);
+      CHECK(r.layers_kept == 5 && cod_layers(r.codestream) == 5);
+      CHECK(r.reads <= 4 && r.reads <= w.reads);
+    }
+  }
+  {  // approximate: the top ceil(d / 2) layers go, in at most three reads
+    for (unsigned d = 1; d <= 4; ++d) {
+      ReduceOptions o;
+      o.discard = d;
+      o.whole_file_below = 0;
+      o.approximate = true;
+      const ReduceResult r = reduce("sl_ladder_512.j2k", o);
+      CHECK(r.layers_kept == 5 - (d + 1) / 2);
+      CHECK(cod_layers(r.codestream) == r.layers_kept);
+      CHECK(r.reads <= 3);
+      o.approximate = false;
+      CHECK(r.bytes_read < reduce("sl_ladder_512.j2k", o).bytes_read);
+    }
+    // a file with other layer sizes keeps every layer
+    ReduceOptions o;
+    o.discard = 2;
+    o.approximate = true;
+    const ReduceResult r = reduce("lrcp_7layers_512.j2k", o);
+    CHECK(!r.layer_ladder && r.layers_kept == 7 && r.strategy == "walk");
+  }
+  {  // max_layers, on any file; at discard 0 too, without reading the whole file
+    ReduceOptions o;
+    o.discard = 0;
+    o.whole_file_below = 0;
+    o.max_layers = 3;
+    const ReduceResult r = reduce("lrcp_7layers_512.j2k", o);
+    CHECK(r.layers_kept == 3 && cod_layers(r.codestream) == 3);
+    CHECK(r.strategy == "walk" && r.width == 512);
+    CHECK(r.bytes_read < r.source_size / 2);
+    o.discard = 1;
+    o.max_layers = 9;  // more than there are: all of them
+    CHECK(reduce("lrcp_7layers_512.j2k", o).layers_kept == 7);
+  }
+
   // Refused
   CHECK(reduce_throws("opj_rpcl.j2k", 1));       // RPCL
   CHECK(reduce_throws("lrcp_tiles_ht.jph", 1));  // HT block coder
