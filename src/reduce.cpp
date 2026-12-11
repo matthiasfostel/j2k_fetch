@@ -144,7 +144,7 @@ void reduce_q(std::vector<uint8_t>& b, size_t p, unsigned d) {
 }
 
 std::vector<uint8_t> reduced_main_header(const CodestreamLayout& L, const CodingParams& P, unsigned d,
-                                         uint32_t& out_w, uint32_t& out_h) {
+                                         uint16_t layers, uint32_t& out_w, uint32_t& out_h) {
   std::vector<uint8_t> out = {0xFF, 0x4F};
   const size_t ci = L.components.size() < 257 ? 1 : 2;
   for (RawSegment seg : P.main_header) {
@@ -185,7 +185,10 @@ std::vector<uint8_t> reduced_main_header(const CodestreamLayout& L, const Coding
         out_h = nysiz - nyo;
         break;
       }
-      case COD: reduce_sp(b, 7, b[2] & 1, d); break;
+      case COD:
+        put16(b, 4, layers);  // SGcod: Lcod Scod order layers(2) MCT
+        reduce_sp(b, 7, b[2] & 1, d);
+        break;
       case COC: reduce_sp(b, 3 + ci, b[2 + ci] & 1, d); break;
       case QCD: reduce_q(b, 2, d); break;
       case QCC: reduce_q(b, 2 + ci, d); break;
@@ -203,6 +206,25 @@ std::vector<uint8_t> reduced_main_header(const CodestreamLayout& L, const Coding
   return out;
 }
 
+}  // namespace
+
+std::vector<uint64_t> layer_ladder(uint32_t width, uint32_t height, uint32_t components, bool reversible) {
+  // As llimagej2ckdu.cpp computes it, in 32-bit unsigned and float arithmetic
+  constexpr uint32_t first_packet = 600, min_layer = 2000, max_layers = 64;
+  uint32_t max_bytes = width * height * components;
+  max_bytes = static_cast<uint32_t>(static_cast<float>(max_bytes) * (1.f / 8.f));
+  std::vector<uint64_t> t = {first_packet};
+  for (uint32_t i = min_layer; i < max_bytes && t.size() < max_layers - 1; i *= 4) t.push_back(i);
+  if (t.back() < max_bytes) t.push_back(max_bytes);
+  if (reversible && (width >= 32 || height >= 32)) t.push_back(0);
+  return t;
+}
+
+namespace {
+// Layer l of the ladder adds less than a quarter of what layer l-1 added.
+bool is_sliver(const std::vector<uint64_t>& t, unsigned l) {
+  return l >= 2 && l < t.size() && (t[l] - t[l - 1]) * 4 < t[l - 1] - t[l - 2];
+}
 }  // namespace
 
 ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
@@ -225,20 +247,49 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
   if (L.codestream_length) res.source_size = L.codestream_offset + *L.codestream_length;
   if (source.size()) res.source_size = *source.size();
 
+  // Quality layers: the ladder, and how many layers to keep
+  std::vector<uint64_t> ladder;
+  if (opt.use_layer_ladder && P.layers > 1 && L.num_tiles() == 1 && res.source_size) {
+    const bool reversible = !P.components.empty() && P.components[0].transform == 1;
+    std::vector<uint64_t> t =
+        layer_ladder(L.width, L.height, static_cast<uint32_t>(L.components.size()), reversible);
+    const uint64_t size = res.source_size - L.codestream_offset;
+    // The layers below the last end where the ladder says, so the file is
+    // longer than the last but one total; and the last ends by its total.
+    if (t.size() == P.layers && size > t[t.size() - 2] &&
+        (t.back() == 0 || size <= t.back() + t.back() / 100 + 1024)) {
+      if (t.back() == 0) t.back() = size;
+      ladder = std::move(t);
+    }
+  }
+  res.layer_ladder = !ladder.empty();
+  uint16_t kept = P.layers;
+  if (opt.max_layers) kept = static_cast<uint16_t>(std::min<unsigned>(kept, opt.max_layers));
+  if (opt.approximate && !ladder.empty()) {
+    const unsigned drop = (opt.discard + 1) / 2;
+    kept = static_cast<uint16_t>(std::min<unsigned>(kept, P.layers > drop ? P.layers - drop : 1));
+  }
+  res.layers_kept = kept;
+  const bool all_layers = kept == P.layers;
+
   // Strategy
   bool whole = false;
   if (opt.force_whole_file) {
     whole = true;
     res.reason = "asked for";
-  } else if (opt.discard == 0) {
+  } else if (opt.discard == 0 && all_layers) {
     whole = true;
     res.reason = "discard 0 needs every packet";
   } else if (res.source_size && res.source_size <= opt.whole_file_below) {
     whole = true;
     res.reason = "the file is small (" + std::to_string(res.source_size) + " bytes)";
-  } else if (P.progression == Progression::LRCP && P.layers > 1 && opt.discard < opt.min_discard_for_walk) {
+  } else if (P.progression == Progression::LRCP && P.layers > 1 && all_layers &&
+             opt.discard < opt.min_discard_for_walk) {
     whole = true;
     res.reason = "LRCP with several layers at a low discard level";
+  } else if (P.progression == Progression::LRCP && !ladder.empty()) {
+    res.reason = "LRCP whose layers match the Second Life viewer's sizes: read the layers below the last "
+                 "wanted one at once, then walk";
   } else {
     res.reason = P.progression == Progression::RLCP || P.layers == 1
                      ? "the wanted resolutions come first in each tile"
@@ -248,13 +299,14 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
     res.strategy = "whole_file";
     if (res.source_size) cache.prefetch(0, res.source_size);
   } else {
-    res.strategy = "walk";
+    res.strategy = P.progression == Progression::LRCP && !ladder.empty() ? "ladder" : "walk";
   }
+  const bool use_ladder = res.strategy == "ladder";
 
   try {
   // Walk each tile and keep the packets of the wanted resolutions
   uint32_t out_w = 0, out_h = 0;
-  std::vector<uint8_t> out = reduced_main_header(L, P, opt.discard, out_w, out_h);
+  std::vector<uint8_t> out = reduced_main_header(L, P, opt.discard, kept, out_w, out_h);
   res.width = out_w;
   res.height = out_h;
   for (uint32_t t = 0; t < L.num_tiles(); ++t) {
@@ -269,7 +321,7 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
     bool any_needed = false;
     for (size_t i = 0; i < walker.num_packets(); ++i) {
       const unsigned keep_r = P.components[walker.component_of(i)].levels - opt.discard;
-      if (walker.resolution_of(i) <= keep_r) {
+      if (walker.resolution_of(i) <= keep_r && walker.layer_of(i) < kept) {
         last_needed = i;
         any_needed = true;
       }
@@ -293,10 +345,53 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
     bool rest_fetched = whole;
     unsigned tuned_at = source.reads;
 
-    for (size_t i = 0; any_needed && i <= last_needed && walker.next(pk); ++i) {
+    // The ladder: the layers below the last one kept end by their totals, so
+    // one read takes them all. The last is walked, after a read sized from the
+    // share of wanted bytes in the layers before it.
+    //
+    // When the last layer kept is a sliver (the ladder's last total just
+    // above the one before, as with 2048x2048 RGBA: 2048000, then 2097152),
+    // reading the layers below it would read nearly the whole file: then the
+    // read stops a layer earlier, and the walk goes on through both.
+    const unsigned top = kept - 1u;
+    unsigned walk_from = top;  // the first layer walked; the ones below are read at once
+    if (use_ladder && top >= 2 && is_sliver(ladder, top)) walk_from = top - 1;
+    std::vector<uint64_t> layer_bytes(kept, 0), wanted_bytes(kept, 0);
+    uint64_t next_pos = 0;  // in the tile stream: where the next packet starts
+    if (use_ladder && any_needed && walk_from >= 1) {
+      const uint64_t to = std::min(L.codestream_offset + ladder[walk_from - 1], res.source_size);
+      cache.prefetch(0, to);
+    }
+
+    for (size_t i = 0; any_needed && i <= last_needed; ++i) {
+      if (use_ladder && walk_from >= 1 && walker.layer_of(i) == walk_from &&
+          (i == 0 || walker.layer_of(i - 1) != walk_from)) {
+        auto share = [&](unsigned l) {
+          return layer_bytes[l] ? double(wanted_bytes[l]) / double(layer_bytes[l]) : 1.0;
+        };
+        // The share falls from layer to layer, by about as much as over the
+        // two before, and on a 2048x2048 test by 3x or more into the file's
+        // last full-size layer.
+        // A guess that's short costs a request more; one that's long, bytes.
+        const unsigned w = walk_from;
+        const bool last_big = w + 1u == P.layers || (w + 2u == P.layers && is_sliver(ladder, w + 1));
+        const double f1 = share(w - 1);
+        double f = last_big ? f1 * 0.3 : f1;
+        if (w >= 2 && share(w - 2) > 0) f = std::min(f, f1 * f1 / share(w - 2));
+        const double est = f * double(ladder[w] - ladder[w - 1]) * 1.25 +
+                           double(std::max<uint64_t>(opt.read_ahead, 512));
+        stream.prefetch(next_pos, std::min<uint64_t>(static_cast<uint64_t>(est), stream.size() - next_pos));
+      }
+      if (!walker.next(pk)) break;
       ++res.packets_walked;
+      next_pos = pk.offset + pk.length();
       const unsigned keep_r = P.components[pk.component].levels - opt.discard;
-      if (pk.resolution <= keep_r) {
+      const bool wanted = pk.resolution <= keep_r && pk.layer < kept;
+      if (pk.layer < kept) {
+        layer_bytes[pk.layer] += pk.length();
+        if (wanted) wanted_bytes[pk.layer] += pk.length();
+      }
+      if (wanted) {
         if (pk.body_length) stream.prefetch(pk.offset + pk.header_length, pk.body_length);
         const size_t at = data.size();
         stream.copy(pk.offset, pk.length(), data);
@@ -339,7 +434,7 @@ ReduceResult fetch_reduced(RangeSource& raw_source, const ReduceOptions& opt) {
       }
       if (!why.empty()) {
         rest_fetched = true;
-        res.strategy = "walk+rest";
+        if (res.strategy.find("+rest") == std::string::npos) res.strategy += "+rest";
         res.switch_reason = why;
         stream.prefetch(next, stream.size() - next);
       }

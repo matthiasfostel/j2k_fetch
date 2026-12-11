@@ -123,6 +123,23 @@ async function main() {
       if (ok.reduced !== true || ok.width !== 128) fail('unreducedFallback: a supported file is still reduced');
     }
 
+    // The Second Life layer sizes: the same output in fewer reads; approximate; maxLayers
+    {
+      const sl = path.join(dataDir, 'sl_ladder_512.j2k');
+      const o = { discard: 2, format: 'part1', wholeFileBelow: 0 };
+      const exact = await fetchImage(sl, o);
+      const walked = await fetchImage(sl, { ...o, useLayerLadder: false });
+      const approx = await fetchImage(sl, { ...o, approximate: true });
+      const two = await fetchImage(sl, { ...o, maxLayers: 2 });
+      checks += 4;
+      if (!exact.layerLadder || exact.strategy !== 'ladder' || exact.layersKept !== 5) {
+        fail(`ladder: ${exact.layerLadder} ${exact.strategy} ${exact.layersKept}`);
+      }
+      if (walked.strategy !== 'walk' || !walked.data.equals(exact.data)) fail(`ladder vs walk: ${walked.strategy}`);
+      if (approx.layersKept !== 4 || approx.bytesRead >= exact.bytesRead) fail(`approximate: ${approx.layersKept}`);
+      if (two.layersKept !== 2) fail(`maxLayers: ${two.layersKept}`);
+    }
+
     // Errors reject the promise
     const rejects = async (label, p, re) => {
       try {

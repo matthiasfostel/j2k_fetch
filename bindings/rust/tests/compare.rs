@@ -181,6 +181,25 @@ fn unreduced_fallback() {
 }
 
 #[test]
+fn layer_ladder() {
+    let mut o = Options::discard(2);
+    o.format = j2k_fetch::Format::Part1;
+    o.whole_file_below = 0;
+    let exact = fetch_file(data("sl_ladder_512.j2k"), &o).expect("ladder");
+    assert!(exact.layer_ladder && exact.strategy == "ladder" && exact.layers_kept == 5);
+    o.use_layer_ladder = false;
+    let walked = fetch_file(data("sl_ladder_512.j2k"), &o).expect("walk");
+    assert!(walked.strategy == "walk" && walked.data == exact.data);
+    o.use_layer_ladder = true;
+    o.approximate = true;
+    let approx = fetch_file(data("sl_ladder_512.j2k"), &o).expect("approximate");
+    assert!(approx.layers_kept == 4 && approx.bytes_read < exact.bytes_read);
+    o.approximate = false;
+    o.max_layers = 2;
+    assert_eq!(fetch_file(data("sl_ladder_512.j2k"), &o).expect("max_layers").layers_kept, 2);
+}
+
+#[test]
 fn errors() {
     let server = Server::start();
     let o = Options::discard(1);

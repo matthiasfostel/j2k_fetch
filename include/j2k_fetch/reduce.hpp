@@ -46,7 +46,35 @@ struct ReduceOptions {
   // of failing: ReduceResult::reduced is then false, and the caller applies the
   // discard level itself (e.g. when decoding). Off by default.
   bool unreduced_fallback = false;
+
+  // Quality layers. An LRCP file keeps each layer in one run of bytes, so a
+  // planner that knows where the layers end can read them in one request.
+  //
+  // use_layer_ladder: when the file's layers match the sizes the Second Life
+  // viewer's Kakadu encoder gives them (see layer_ladder()), read every layer
+  // below the last one in one request, then walk only the last. The output
+  // is the same; only the requests change. A file that doesn't match is
+  // walked as before.
+  bool use_layer_ladder = true;
+  // Keep at most this many quality layers (0: all). Fewer layers mean fewer
+  // bytes and a lower quality than a full decode.
+  unsigned max_layers = 0;
+  // For a file that matches the ladder: drop the top ceil(discard / 2)
+  // layers (at least one layer stays). Each layer of the ladder is four times
+  // the bytes of the one below, as each discard level is a quarter of the
+  // pixels, and on 2048x2048 tests this kept the result within 44-51 dB
+  // (RGB) and 39-47 dB (RGBA) PSNR of the exact one at every level. Other
+  // files keep every layer.
+  bool approximate = false;
 };
+
+// The running byte totals at the end of each quality layer that the Second
+// Life viewer asks Kakadu for when it encodes a texture
+// (indra/llkdu/llimagej2ckdu.cpp): 600, then 2000 and four times the last
+// until width * height * components / 8, which ends the last layer. A
+// reversible (5/3) texture of at least 32 pixels on a side has one more layer
+// with no limit, given as 0. The totals count from the start of the codestream.
+std::vector<uint64_t> layer_ladder(uint32_t width, uint32_t height, uint32_t components, bool reversible);
 
 struct ReduceResult {
   std::vector<uint8_t> codestream;
@@ -56,8 +84,9 @@ struct ReduceResult {
   std::string progression;
   uint16_t layers = 0;
 
-  // How the bytes were fetched: "whole_file", "walk", or "walk+rest" when the
-  // request budget ran out.
+  // How the bytes were fetched: "whole_file", "walk", "ladder" (the layers
+  // below the last in one read, then a walk), with "+rest" when the walk
+  // fetched the rest of the tile at once.
   std::string strategy;
   std::string reason;          // why the strategy was chosen
   uint64_t source_size = 0;    // 0 when unknown
@@ -74,6 +103,10 @@ struct ReduceResult {
   // width, height and levels_after are the full image's, and strategy is
   // "whole_file_unreduced" with the reduction's error in reason).
   bool reduced = true;
+  // The quality layers in the output (all of them unless max_layers or
+  // approximate dropped some), and whether the file matched the layer ladder.
+  uint16_t layers_kept = 0;
+  bool layer_ladder = false;
 };
 
 // Throws fetch_error when the source cannot be read, is not JPEG 2000, or

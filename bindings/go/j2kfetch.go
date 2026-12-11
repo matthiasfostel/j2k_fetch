@@ -59,6 +59,15 @@ type Options struct {
 	// other than LRCP / RLCP, ...), return it whole, at full size, instead of failing
 	// (Image.Reduced is then false)
 	UnreducedFallback bool
+	// When the file's layers have the sizes the Second Life viewer gives them,
+	// read the layers below the last one in one request (default true; the
+	// output is the same)
+	UseLayerLadder bool
+	// Keep at most this many quality layers (0: all; fewer bytes, lower quality)
+	MaxLayers uint32
+	// For a file with the Second Life layer sizes, drop the top ceil(discard/2)
+	// layers (fewer bytes, slightly lower quality than a full decode)
+	Approximate bool
 }
 
 // Progression is the progression order of the HTJ2K output.
@@ -85,7 +94,8 @@ func DefaultOptions() Options {
 		ReadAhead: uint64(o.read_ahead), MaxReadAhead: uint64(o.max_read_ahead), FirstRead: uint64(o.first_read),
 		WholeFileBelow: uint64(o.whole_file_below), MinDiscardForWalk: uint32(o.min_discard_for_walk),
 		MaxWalkRequests: uint32(o.max_walk_requests), Progression: Progression(o.progression),
-		UnreducedFallback: o.unreduced_fallback != 0,
+		UnreducedFallback: o.unreduced_fallback != 0, UseLayerLadder: o.use_layer_ladder != 0,
+		MaxLayers: uint32(o.max_layers), Approximate: o.approximate != 0,
 	}
 }
 
@@ -119,6 +129,9 @@ func (opt Options) c() C.j2kf_options {
 	o.max_walk_requests = C.uint32_t(opt.MaxWalkRequests)
 	o.progression = C.int32_t(opt.Progression)
 	o.unreduced_fallback = b32(opt.UnreducedFallback)
+	o.use_layer_ladder = b32(opt.UseLayerLadder)
+	o.max_layers = C.uint32_t(opt.MaxLayers)
+	o.approximate = b32(opt.Approximate)
 	return o
 }
 
@@ -130,7 +143,7 @@ type Image struct {
 	SourceSize   uint64 // size of the source file
 	BytesRead    uint64 // bytes downloaded (or read)
 	Requests     uint32
-	Strategy     string  // "whole_file", "walk", "walk+rest" or "whole_file_unreduced"
+	Strategy     string  // "whole_file", "walk", "ladder", "walk+rest", "ladder+rest" or "whole_file_unreduced"
 	Reduced      bool    // false: UnreducedFallback returned the whole file at full size
 	RTTMillis    float64 // the link the walk measured (0 when not measured)
 	Bandwidth    float64 // bytes per second (0 when not measured)
@@ -141,6 +154,8 @@ type Image struct {
 	LevelsBefore uint32  // decomposition levels in the source
 	LevelsAfter  uint32  // decomposition levels in the output
 	Reason       string  // why the strategy was chosen
+	LayersKept   uint32  // quality layers in the output (fewer when MaxLayers or Approximate dropped some)
+	LayerLadder  bool    // the source had the Second Life viewer's layer sizes
 }
 
 // Error is an HTTP or read failure, a file the library cannot read, or an
@@ -172,6 +187,7 @@ func finish(r *C.j2kf_result, err []byte) (*Image, error) {
 		Progression: C.GoString(C.j2kf_result_progression(r)), Layers: uint32(C.j2kf_result_layers(r)),
 		LevelsBefore: uint32(C.j2kf_result_levels_before(r)), LevelsAfter: uint32(C.j2kf_result_levels_after(r)),
 		Reason: C.GoString(C.j2kf_result_reason(r)), Reduced: C.j2kf_result_reduced(r) != 0,
+		LayersKept: uint32(C.j2kf_result_layers_kept(r)), LayerLadder: C.j2kf_result_layer_ladder(r) != 0,
 	}
 	if size := C.j2kf_result_size(r); size > 0 {
 		img.Data = C.GoBytes(unsafe.Pointer(C.j2kf_result_data(r)), C.int(size))

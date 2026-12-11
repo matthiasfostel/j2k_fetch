@@ -48,7 +48,8 @@ extern "C" {
 EMSCRIPTEN_KEEPALIVE j2kf_result* j2kf_wasm_fetch(int handle, int discard, int format, int keep_layers,
                                                   int force_whole_file, int adaptive, double read_ahead,
                                                   double max_read_ahead, double first_read, double whole_file_below,
-                                                  int min_discard_for_walk, int max_walk_requests, char* err,
+                                                  int min_discard_for_walk, int max_walk_requests,
+                                                  int use_layer_ladder, int max_layers, int approximate, char* err,
                                                   int err_len) {
   j2kf_options o;
   j2kf_options_init(&o);
@@ -64,13 +65,17 @@ EMSCRIPTEN_KEEPALIVE j2kf_result* j2kf_wasm_fetch(int handle, int discard, int f
   if (whole_file_below >= 0) o.whole_file_below = static_cast<uint64_t>(whole_file_below);
   if (min_discard_for_walk >= 0) o.min_discard_for_walk = static_cast<uint32_t>(min_discard_for_walk);
   if (max_walk_requests > 0) o.max_walk_requests = static_cast<uint32_t>(max_walk_requests);
+  if (use_layer_ladder >= 0) o.use_layer_ladder = static_cast<uint32_t>(use_layer_ladder);
+  if (max_layers > 0) o.max_layers = static_cast<uint32_t>(max_layers);
+  o.approximate = approximate > 0 ? 1 : 0;
   return j2kf_fetch_callback(trampoline, reinterpret_cast<void*>(static_cast<intptr_t>(handle)), &o, err,
                              static_cast<size_t>(err_len));
 }
 
 // Numbers of a result: width, height, source size, bytes read, requests,
 // round trip (ms), bandwidth (bytes/s), read-ahead, layers, levels before
-// and after the discard.
+// and after the discard, layers kept, and 1 when the file had the Second
+// Life layer sizes.
 EMSCRIPTEN_KEEPALIVE void j2kf_wasm_result_numbers(const j2kf_result* r, double* out) {
   out[0] = j2kf_result_width(r);
   out[1] = j2kf_result_height(r);
@@ -83,6 +88,8 @@ EMSCRIPTEN_KEEPALIVE void j2kf_wasm_result_numbers(const j2kf_result* r, double*
   out[8] = j2kf_result_layers(r);
   out[9] = j2kf_result_levels_before(r);
   out[10] = j2kf_result_levels_after(r);
+  out[11] = j2kf_result_layers_kept(r);
+  out[12] = j2kf_result_layer_ladder(r);
 }
 
 }  // extern "C"

@@ -74,6 +74,9 @@ void read_options(napi_env env, napi_value obj, j2kf_options& o) {
   if (get_number(env, obj, "wholeFileBelow", &d)) o.whole_file_below = static_cast<uint64_t>(d);
   if (get_number(env, obj, "minDiscardForWalk", &d)) o.min_discard_for_walk = static_cast<uint32_t>(d);
   if (get_number(env, obj, "maxWalkRequests", &d)) o.max_walk_requests = static_cast<uint32_t>(d);
+  if (get_number(env, obj, "useLayerLadder", &d)) o.use_layer_ladder = static_cast<uint32_t>(d);
+  if (get_number(env, obj, "maxLayers", &d)) o.max_layers = static_cast<uint32_t>(d);
+  if (get_number(env, obj, "approximate", &d)) o.approximate = static_cast<uint32_t>(d);
 }
 
 void execute(napi_env, void* data) {
@@ -131,6 +134,10 @@ void complete(napi_env env, napi_status, void* data) {
     napi_value reduced;
     napi_get_boolean(env, j2kf_result_reduced(r) != 0, &reduced);
     napi_set_named_property(env, obj, "reduced", reduced);
+    set_num(env, obj, "layersKept", j2kf_result_layers_kept(r));
+    napi_value ladder;
+    napi_get_boolean(env, j2kf_result_layer_ladder(r) != 0, &ladder);
+    napi_set_named_property(env, obj, "layerLadder", ladder);
     j2kf_result_free(r);
     napi_resolve_deferred(env, job->deferred, obj);
   }

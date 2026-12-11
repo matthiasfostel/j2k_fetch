@@ -154,6 +154,36 @@ int main(int argc, char** argv) {
     if (n) j2kf_result_free(n);
   }
 
+  /* Quality layers: the defaults, max_layers, and a file with the Second Life layer sizes */
+  CHECK(o.use_layer_ladder == 1 && o.max_layers == 0 && o.approximate == 0);
+  {
+    char sl[1024];
+    snprintf(sl, sizeof sl, "%s/sl_ladder_512.j2k", argv[1]);
+    j2kf_options f;
+    j2kf_options_init(&f);
+    f.discard = 2;
+    f.format = J2KF_FORMAT_PART1;
+    f.whole_file_below = 0;
+    j2kf_result* a = j2kf_fetch_file(sl, &f, err, sizeof err);
+    CHECK(a != NULL && j2kf_result_layer_ladder(a) == 1 && j2kf_result_layers_kept(a) == 5);
+    CHECK(a != NULL && strcmp(j2kf_result_strategy(a), "ladder") == 0);
+    if (a) j2kf_result_free(a);
+    f.approximate = 1;
+    a = j2kf_fetch_file(sl, &f, err, sizeof err);
+    CHECK(a != NULL && j2kf_result_layers_kept(a) == 4);
+    if (a) j2kf_result_free(a);
+    f.approximate = 0;
+    f.max_layers = 2;
+    a = j2kf_fetch_file(sl, &f, err, sizeof err);
+    CHECK(a != NULL && j2kf_result_layers_kept(a) == 2);
+    if (a) j2kf_result_free(a);
+    f.max_layers = 0;
+    f.use_layer_ladder = 0;
+    a = j2kf_fetch_file(sl, &f, err, sizeof err);
+    CHECK(a != NULL && j2kf_result_layer_ladder(a) == 0 && strcmp(j2kf_result_strategy(a), "walk") == 0);
+    if (a) j2kf_result_free(a);
+  }
+
   /* JPH */
   o.format = J2KF_FORMAT_JPH;
   o.force_whole_file = 0;
